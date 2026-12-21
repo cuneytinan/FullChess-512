@@ -495,7 +495,7 @@
 > kazandıran/kazandırmayan her deneme, hatalar, test yöntemi ve açık işler.
 >
 > Kayıt tarihi: 16 Kasım 2026; yayın hazırlığı güncellemesi: 19 Kasım 2026.
-> Kaynak kurallar: FideLite (https://fidelite.art, https://github.com/cuneytinann/FideLite).
+> Kaynak kurallar: FideLite (https://fidelite.art, https://github.com/cuneytinan/FideLite).
 
 ---
 

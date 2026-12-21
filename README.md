@@ -243,7 +243,7 @@ not use them, so that the code stays our own; this is what they would save.
   instructions in any version; the longest identical byte run is the 5-byte BIOS keyboard call.
 - **ChessLin** (Olivier Poudade, 2016) already turned typed coordinates into a 0x88 square with `aad`;
   our `aad 0xF0` was found independently.
-- Rule set: [FideLite](https://github.com/cuneytinann/FideLite) L1.
+- Rule set: [FideLite](https://github.com/cuneytinan/FideLite) L1.
 - Testing: [python-chess](https://python-chess.readthedocs.io/), [Unicorn](https://www.unicorn-engine.org/);
   in-browser running: [v86](https://copy.sh/v86/).
 
