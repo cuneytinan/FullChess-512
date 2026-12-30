@@ -10,10 +10,10 @@ check; the game ends at checkmate or stalemate. There are four versions:
 
 | Version | What it is | Boot sector | DOS `.com` |
 |---|---|---|---|
-| **`fullchess.bin`** | the main version: two players, with all the comforts | **476 bytes** | 457 `fchess.com` |
-| **`fullchess-light.bin`** | two players, the smallest | **406 bytes** | 387 `fclite.com` |
-| **`fullchess-cpu.bin`** | against the computer, the small one | **437 bytes** | 418 `fcvscpu.com` |
-| **`fullchess-cpu3.bin`** | against the computer, the one that thinks ahead | **478 bytes** | 459 `fcvscpu3.com` |
+| **`fullchess.bin`** | the main version: two players, with all the comforts | **468 bytes** | 449 `fchess.com` |
+| **`fullchess-light.bin`** | two players, the smallest | **391 bytes** | 371 `fclite.com` |
+| **`fullchess-cpu.bin`** | against the computer, the small one | **411 bytes** | 388 `fcvscpu.com` |
+| **`fullchess-cpu3.bin`** | against the computer, the one that thinks ahead | **461 bytes** | 440 `fcvscpu3.com` |
 
 ## Why
 
@@ -22,7 +22,7 @@ a different question: **how small can chess get if no rule of movement is droppe
 
 | Program | Bytes | Castling | En passant | Promotion | Refuses illegal moves |
 |---|---|---|---|---|---|
-| **FullChess** | **406–478** | ✓ | ✓ | any piece | ✓ |
+| **FullChess** | **391–468** | ✓ | ✓ | any piece | ✓ |
 | AttoChess | 272 | ✗ | ✗ | ✗ | ✗ |
 | LeanChess | 288 | ✗ | ✗ | ✗ | ✗ |
 | Toledo Atomchess | 326–392 | ✗ | ✗ | ✗ | ✗ |
@@ -67,7 +67,7 @@ No version recognises draws by repetition or insufficient material.
 ## Tests, tools and thanks
 
 Every version is tested, as a boot sector and as a DOS program, with python-chess as referee: published move counts
-(perft), random games, illegal attempts and every possible pair of keys. The last full run, on 30 December 2026,
+(perft), random games, illegal attempts and every possible pair of keys. The last full run, on 31 December 2026,
 had 0 failures ([`TEST_RESULTS.txt`](TEST_RESULTS.txt)). It has been played in QEMU but not yet on a real old
 computer.
 
@@ -110,10 +110,10 @@ oyun mat ya da patla biter. Dört sürüm var:
 
 | Sürüm | Ne | Açılış sektörü | DOS `.com` |
 |---|---|---|---|
-| **`fullchess.bin`** | ana sürüm: iki kişilik, bütün kolaylıklarla | **476 bayt** | 457 `fchess.com` |
-| **`fullchess-light.bin`** | iki kişilik, en küçüğü | **406 bayt** | 387 `fclite.com` |
-| **`fullchess-cpu.bin`** | bilgisayara karşı, küçük olanı | **437 bayt** | 418 `fcvscpu.com` |
-| **`fullchess-cpu3.bin`** | bilgisayara karşı, ileriyi düşüneni | **478 bayt** | 459 `fcvscpu3.com` |
+| **`fullchess.bin`** | ana sürüm: iki kişilik, bütün kolaylıklarla | **468 bayt** | 449 `fchess.com` |
+| **`fullchess-light.bin`** | iki kişilik, en küçüğü | **391 bayt** | 371 `fclite.com` |
+| **`fullchess-cpu.bin`** | bilgisayara karşı, küçük olanı | **411 bayt** | 388 `fcvscpu.com` |
+| **`fullchess-cpu3.bin`** | bilgisayara karşı, ileriyi düşüneni | **461 bayt** | 440 `fcvscpu3.com` |
 
 ## Neden
 
@@ -122,7 +122,7 @@ FullChess başka bir soru soruyor: **hiçbir hareket kuralı atılmazsa satranç
 
 | Program | Bayt | Rok | Geçerken alma | Terfi | Yasak hamleyi reddeder |
 |---|---|---|---|---|---|
-| **FullChess** | **406–478** | ✓ | ✓ | istenen taş | ✓ |
+| **FullChess** | **391–468** | ✓ | ✓ | istenen taş | ✓ |
 | AttoChess | 272 | ✗ | ✗ | ✗ | ✗ |
 | LeanChess | 288 | ✗ | ✗ | ✗ | ✗ |
 | Toledo Atomchess | 326–392 | ✗ | ✗ | ✗ | ✗ |
@@ -167,7 +167,7 @@ Hiçbir sürüm tekrar ya da yetersiz materyal beraberliğini tanımaz.
 ## Testler, araçlar ve teşekkür
 
 Her sürüm hem açılış sektörü hem DOS programı olarak, hakem python-chess ile sınanıyor: yayımlanmış hamle sayıları
-(perft), rastgele oyunlar, yasak denemeler ve mümkün olan bütün tuş çiftleri. 30 Aralık 2026'daki son tam turda hata
+(perft), rastgele oyunlar, yasak denemeler ve mümkün olan bütün tuş çiftleri. 31 Aralık 2026'daki son tam turda hata
 çıkmadı ([`TEST_RESULTS.txt`](TEST_RESULTS.txt)). QEMU'da oynandı, gerçek bir eski bilgisayarda henüz denenmedi.
 
 **Hata mı buldunuz?** Lütfen sürümü ve yazdığınız hamleleri belirterek bir

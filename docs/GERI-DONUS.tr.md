@@ -1,7 +1,7 @@
 # fullchess'i yalın hâline döndürme rehberi
 
 **Kısası:** `build.sh`'de `fullchess` satırının sonundaki `-DLINE -DERASE -DCODES` silinir ve yeniden derlenir.
-`fullchess` 476 yerine **447 bayt** olur ve öbür üç sürümle aynı durumda kalır: yanlış tuşlara karşı koruma var,
+`fullchess` 468 yerine **436 bayt** olur ve öbür üç sürümle aynı durumda kalır: yanlış tuşlara karşı koruma var,
 başka bir şey eklenmemiş.
 
 ## İki tür değişiklik var
@@ -17,12 +17,12 @@ Bu rehber ikincileri çıkarmak içindir. Sonuç, dört sürümde de yalnız 1. 
 
 | Sürüm | `4c0d87b` (önce) | Yalın | Bugün yayımlanan |
 |---|---|---|---|
-| `fullchess-light` | 434 / 425 | **406 / 387** | aynı |
-| `fullchess` | 481 / 465 | **447 / 425** | 476 / 457 |
-| `fullchess-cpu` | 456 / 439 | **437 / 418** | aynı |
-| `fullchess-cpu3` | 502 / 487 | **478 / 459** | aynı |
+| `fullchess-light` | 434 / 425 | **391 / 371** | aynı |
+| `fullchess` | 481 / 465 | **436 / 416** | 468 / 449 |
+| `fullchess-cpu` | 456 / 439 | **411 / 388** | aynı |
+| `fullchess-cpu3` | 502 / 487 | **461 / 440** | aynı |
 
-(boot kodu / DOS `.com`, bayt; aynı günün akşamındaki kısaltma turuyla, o tur hiçbir özelliği değiştirmedi)
+(boot kodu / DOS `.com`, bayt; sonraki iki kısaltma turuyla birlikte, onlar hiçbir özelliği değiştirmedi)
 
 ## Adımlar
 
@@ -35,12 +35,12 @@ Bu rehber ikincileri çıkarmak içindir. Sonuç, dört sürümde de yalnız 1. 
 
    Aynı işi yapan komut: `sed -i 's/ -DLINE -DERASE -DCODES$//' build.sh`
 
-2. `bash build.sh` çalıştır. `fullchess.bin` satırında `boot 447`, `fchess.com` için `425` görünmeli.
+2. `bash build.sh` çalıştır. `fullchess.bin` satırında `boot 436`, `fchess.com` için `416` görünmeli.
 3. `python3 tools/check.py full` çalıştır, `fullchess.bin` için de 0 hata çıkmalı. Testler hangi girişin derlendiğini
    `build.sh`'den kendileri anlar, onlarda değişecek bir şey yok.
 4. `python3 tools/check.py --save-sizes` ile yeni boyutları `tools/sizes.txt`'ye yaz.
 5. Belgelerde `fullchess`'i anlatan yerleri düzelt:
-   - `README.md`, iki dilde de: sürüm tablosunda boyutlar 447 ve 425 (karşılaştırmadaki `406–478` aynı kalır), oynanışta
+   - `README.md`, iki dilde de: sürüm tablosunda boyutlar 436 ve 416, karşılaştırmada `391–468` yerine `391–461`, oynanışta
      `fullchess.bin` paragrafı (Backspace yok, bitiş `#` / `=`)
    - `docs/how-to-play.md`: sürüm tablosu ve sütun açıklamaları, "In `fullchess`" bölümü, "Limitations"
    - `docs/building.md`: "Building" listesi; `docs/comparison.md`: boyut aralığı ve 3. dipnot
@@ -50,7 +50,7 @@ Kaynakta silinecek kod yoktur: anahtar yoksa o parçalar derlenmez.
 
 ## Davranışta ne değişir
 
-| | Bugün (476) | Yalın (447) |
+| | Bugün (468) | Yalın (436) |
 |---|---|---|
 | Hamle | Enter'a kadar serbest yazılır | her zaman 5 tuş: 4 koordinat + Enter |
 | Yanlış yazınca | Backspace tek karakter siler | silinemez; 5'e Enter'la tamamlanır, reddedilir, yeniden yazılır |
@@ -64,14 +64,14 @@ Anahtarlar tek tek de çıkarılabilir. `-DERASE` yalnız `-DLINE` ile çalış�
 
 | `-DFIFTY -DFLIP` ile birlikte | Boot | DOS | Ne kalır |
 |---|---|---|---|
-| `-DLINE -DERASE -DCODES` | 476 | 457 | hepsi (yayımlanan) |
-| `-DLINE -DCODES` | 470 | 448 | silinen harf ekranda kalır, üstüne yazılır |
-| `-DLINE -DERASE` | 466 | 443 | bitişte `#` / `=` |
-| `-DLINE` | 456 | 434 | yalnız satır düzenleme |
-| `-DCODES` | 461 | 439 | 5 tuşlu giriş, yeni bitiş kodları |
-| (hiçbiri) | 447 | 425 | yalnız koruma |
+| `-DLINE -DERASE -DCODES` | 468 | 449 | hepsi (yayımlanan) |
+| `-DLINE -DCODES` | 462 | 440 | silinen harf ekranda kalır, üstüne yazılır |
+| `-DLINE -DERASE` | 458 | 435 | bitişte `#` / `=` |
+| `-DLINE` | 448 | 426 | yalnız satır düzenleme |
+| `-DCODES` | 452 | 430 | 5 tuşlu giriş, yeni bitiş kodları |
+| (hiçbiri) | 436 | 416 | yalnız koruma |
 
-Satır düzenleme tek başına 9 bayt tutuyor (447 → 456); en çok yeri `-DCODES` ile `-DERASE` açar.
+Satır düzenleme tek başına 12 bayt tutuyor (436 → 448); en çok yeri `-DCODES` ile `-DERASE` açar.
 
 ## Kaynakta nerede
 
@@ -84,10 +84,9 @@ Hepsi `src/fullchess.asm`'de, `%ifdef` ile ayrılmış:
 | `-DCODES` | `chk`'da `mov ax,'50'` ve `over` bloğu | bitiş kodları |
 | `PAIR` | `disp2`, `putc2`, `main`'de satır sonu | iki karakteri birden yazar; `-DERASE` ya da `-DCODES` varsa kendiliğinden açılır |
 
-Yanlış girdi koruması anahtarsızdır. İki kişilik sürümlerde yazı kareye çevrilmez, `try.ok`'tan sonraki `.c`
-döngüsünde her yasal hamleyle karşılaştırılır. Bilgisayara karşı sürümlerde `key2` / `key` bölümündedir:
-`test ax,0xf8f8`, `jz .ok`, `mov al,8`. a1-h8 olmayan çift 8. sütuna, yani çerçeveye düşer; hiçbir hamle oradan
-başlamaz, oraya gitmez.
+Yanlış girdi koruması anahtarsızdır ve ayrı bir denetim değildir: dört sürümde de yazı kareye çevrilmez, `try.ok`'tan
+sonraki `.c` döngüsünde her yasal hamleyle karşılaştırılır. Bir hamlenin kendi yazılışından başka hiçbir şey ona eşit
+çıkamaz.
 
 ## Korumadan da önceki hâl
 

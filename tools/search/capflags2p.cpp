@@ -1,7 +1,7 @@
 // İki kişilik sürümlerin alma testi (cap) araması: taş kodları ve "hiç oynamadı" işaretleriyle birlikte.
 // S1; jcc next; S2; jcc nsq.r biçimindeki bütün kısa komut dizileri denenir. next: kendi taşı, çerçeve (bos1: boş
 // kare de); nsq.r: rakip şahı (CF = 1, ZF = 0). Sürdürme testi "or al,[si]; and al,m; jcc step" olabilmeli, rok
-// testi de tek toplamayla çalışmalı. Kullanılan sonuç: K80 R10 P80 bos1 | shl; cmp C1; jno next; das; das; jns .r
+// testi de tek toplamayla çalışmalı. 30.12.2026 akşamki sürümün sonucu: K80 R10 P80 bos1 | shl; cmp C1; jno next; das; das; jns .r
 //   g++ -O2 -o /tmp/capflags2p capflags2p.cpp && /tmp/capflags2p 1 10 4 3 0 0 1
 #include <cstdio>
 #include <vector>

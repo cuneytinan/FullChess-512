@@ -19,6 +19,71 @@
 > `docs/how-to-play.md`; "Building", "Testing" → `docs/building.md`; "How it works" → `docs/how-it-works.md`; "Why full",
 > "Shorter tricks we leave out", "Credits" → `docs/comparison.md`.
 >
+> **İkinci kısaltma turu: dört sürüm de 8-26 bayt daha kısaldı, özellikler aynı (30-31.12.2026, gece).**
+>
+> | Sürüm (boot / .COM) | Önce | Şimdi |
+> |---|---|---|
+> | `fullchess-light` | 406 / 387 | **391 / 371** |
+> | `fullchess` | 476 / 457 | **468 / 449** |
+> | `fullchess-cpu` | 437 / 418 | **411 / 388** |
+> | `fullchess-cpu3` | 478 / 459 | **461 / 440** |
+>
+> **İki kişilik (`fullchess.asm`):**
+> - **Tahta 0x8000 sayfasında, satır 0 = 1. yatay.** Karenin satırı doğrudan yatay numarası, yazıyla karşılaştırırken
+>   `xor al,0x70` yok. Tarama h8'den a1'e iner, çizim de yukarıdan aşağı; ikisi de adres 0x8000'in altına inince biter.
+> - **Yazı ile yığın aynı sırada.** DI = çıkış, SI = varış olunca `pusha` çerçevesi yazıyla aynı sırayı tutuyor; tampon
+>   yığının başladığı yerin hemen üstünde, SP'ye göre bulunuyor. Döngü SI'nin alt baytının eşliğiyle bitiyor.
+> - **Çerçevenin ayrı değeri yok.** Doldurma her bayta kendi adresinin `& 0x88`'ini yazıyor (`neg al` / `salc` gitti):
+>   tahtada 0, dışında hiçbir zaman 0 değil. Çizimde satır sonunu 0x08 biti veriyor.
+> - **Alma testi:** `and al,27; sub al,21; jc next; add al,FB; jc`. Yalnız renk ile tür kaldığı için işaretlerin ve
+>   çerçevenin değeri önemsiz. Kodlar F1 P2 A3 K4 V5 Ş6, işaretler şah 40, kale ve piyon 80.
+> - **Rok sonu** bilgisayar sürümlerindeki gibi: önce kale taşınıyor, sonra şah denetleniyor, başarı OF ile dönüyor.
+> - **Tanım tablosu 30 bayt:** şahın tanımı (28*8+18 = F2 = -14) at listesinin ilk elemanı.
+> - **50 hamle sayacı 0'dan başlıyor:** boot'ta doldurma öyle bir adresten başlıyor ki son yazılan bayt 0, sayacı o AL
+>   kuruyor. Sıfırlama `or` (FF) ve ardından `inc` (0).
+> - **light:** BP tarama boyunca `ledger`'ı gösteriyor, `enp` bir bayt kısa. `display` yazmaçları saklamıyor: int 10h/0Eh
+>   CX, DX, SI ve DI'yi korur. BP'yi bazı BIOS'lar kaydırırken bozduğu için her taramadan önce yeniden kuruluyor.
+> - Satır sonu LF, sonra CR; ekranda fark yok.
+>
+> **Bilgisayara karşı (`fullchess-cpu.asm`):**
+> - **Yazı burada da hamlelerle karşılaştırılıyor;** tuşu kareye çeviren `key2` / `key` kalktı.
+> - **1 derinlik, hamle saklanmıyor.** CL eşiği FF'den 0'a iner, her turda yalnız değeri tam eşik olan hamleler denenir, ilk
+>   yasal olan oynanır. Değerler çift, cevap katmanında CL = eşik + 1 tek: orada hiçbir hamle denenmez. Kodlar değer
+>   sırasında (Ş1 P2 A3 F4 K5 V6), `xor al,4` gerekmiyor.
+> - **3 derinlik, hamle saklanmıyor.** İlk tarama en iyi puanı buluyor, bir fazlasını yazıyor; ana döngü her turda 1
+>   azaltıyor, puanı ona eşit çıkan ilk hamle oynanıyor. Bir seviyenin bütün puanları aynı teklikte olduğu için ilk
+>   taramada eşitlik olamaz. Hiçbir puan başlangıcı geçemese de en iyi puan inmeye devam ettiği için sonunda bir hamle
+>   bulunuyor: aşağıda anlatılan 4 derinlik donması için ayrı düzeltme gerekmiyor.
+> - **Yaprak da sıradan bir seviye:** her seviyenin kendi tamponu var, `best` önünde. İlk değeri (-256) doldurmanın 00 FF
+>   sınırından kopyalanıyor. 2, 3 ve 4 derinlik aynı boyda.
+> - Açılışta iki `mov`'un sabitleri terfi tablosunu taşıyor (`B9 42 52 BF 4E`).
+> - `-DOR2` kalktı: artık bayt kazandırmıyor, çatalları da fazla sayıyordu.
+>
+> **Hız** (komut çevrimlerinden hesap, hamle başına ortanca): `fullchess-cpu` 286-12'de 0,1 → 0,6 s, 386DX-33'te 0,0 → 0,2 s;
+> `fullchess-cpu3` 286-12'de 1,4 → 1,5 s, 386DX-33'te 0,5 s. 486'da ikisi de hemen. `-DPLY=4`: 20 / 7 / 1,5 s.
+>
+> **Denenip bırakılanlar.**
+> - Bilgisayar sürümlerinde çerçeve = adres & 0x88: 3 derinlikte 460 bayta iniyor ama çizim tahtadan sonraki sekiz satırı da
+>   nokta basıyor. 1 derinlikte tanım tablosu 31'den 34'e çıkıyor, kazanç kalmıyor.
+> - Bilgisayar sürümlerinde de satır 0 = 1. yatay: 2 bayt kısa, ama eşit değerli hamleler arasındaki seçim değişiyor.
+> - 3 derinlikte yaprak hamlelerini de `try` ile denemek: yaklaşık 12 bayt kısa, yaklaşık 3 kat yavaş (tahmin).
+> - 1 derinlik boot'ta terfiyi DOS'taki gibi son 5. tuşa bırakmak: 2 bayt kısa, ama bilgisayar hep vezire çıkmaz.
+> - Fil ile piyon listelerinin ortak baytları: 2 bayt; ChessLin'in hilesi, yine kullanılmadı.
+>
+> **Yolda çıkan hatalar.** Tampon adresinin eşliği yanlış seçilince karşılaştırma döngüsünün iki turu ayrılmıyor, yasa dışı
+> hamle oynanıyordu: adresler buna göre seçildi, uymayan bir adreste artık NASM duruyor. Bir ara sürümde kurulum döngüsü
+> Atomchess'inkiyle art arda 5 aynı komuta düştü; sıra değiştirildi, bayt tutmadı.
+>
+> **Araçlar.** `keyscan.py` artık bütün sürümlerde yazıyı oynayıp tahtaya bakıyor. `perft.py`, `e2e.py`, `promokeys.py` ve
+> `botpromo.py` tahtanın yerini ve yönünü kaynaktan okuyor. `fifty_real.py` 50 hamleyi oyunun ilk hamlesinden de sayıyor.
+> Yeni aramalar: `tools/search/capcodes.cpp` (kod + işaret + alma testi, belgelenmiş bayraklarla) ve `tablo.py` (tanım
+> tablosu yerleşimi).
+>
+> **Özgünlük.** Atomchess'in bütün derlemeleri ve AttoChess'le makine kodunda 4 komutluk ortak dizi yok; en uzun ortak bayt
+> dizisi 5.
+>
+> **Testler** `TEST_RESULTS.txt` Part 13'te. İki bot önceki sürümleriyle aynı hamleleri oynadı.
+>
 > **Kısaltma turu: dört sürüm de aynı özelliklerle 24-37 bayt kısaldı (30.12.2026, akşam).**
 >
 > | Sürüm (boot / .COM) | Önce | Şimdi |

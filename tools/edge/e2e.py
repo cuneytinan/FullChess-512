@@ -54,6 +54,8 @@ class Prog:
         self.codes = '-DCODES' in flags
         s = self.s
         self.main = s['main']
+        self.hm = s.get('hm', self.eng.ledger) - self.eng.ledger      # sayacın defterdeki yeri
+        self.hm0 = s.get('HM0', 0xFF)                                  # sayacın başlangıç değeri
         self.chk = s.get('chk')
         self.halt = self.code.rfind(b'\xeb\xfe') if self.boot else -1
         # yayımlanan ikiliyle aynı mı?
@@ -168,14 +170,14 @@ class Session:
 
     # --- durum ---------------------------------------------------------------------------
     def snap(self, uc):
-        return bytes(uc.mem_read(self.p.eng.ledger, perft.SPAN))
+        return bytes(uc.mem_read(self.p.eng.ledger, self.p.eng.span))
 
     def decode(self, snap, side_black):
         e = self.p.eng
         key = e.key(snap, 'b' if side_black else 'w')
         hm = None
         if self.p.fifty:
-            hm = (snap[0] + 1) & 0xFF
+            hm = (snap[self.p.hm] - self.p.hm0) & 0xFF
         return key, hm
 
     def ref_key(self, b):
@@ -186,9 +188,9 @@ class Session:
         base = e.base
         for i in range(256):
             v = snap[base + i]
-            r, c = i >> 4, i & 15
+            r, c = (i >> 4) ^ (e.flip if i < 0x80 else 0), i & 15       # r = 7 - yatay
             if r >= 8 or c >= 8:
-                if v != e.FRONT:
+                if v != e.frame(i):
                     raise Fail(f'{where}: çerçeve bozuldu: tahta+{i:#04x} = {v:#04x}')
                 continue
             if v == 0:
@@ -198,7 +200,7 @@ class Session:
                 raise Fail(f'{where}: geçersiz taş kodu {v:#04x} kare {chess.square_name(chess.square(c, 7 - r))}')
             black = bool(v & e.BLACK)
             pawn = e.type_of[t] == chess.PAWN
-            mark = (e.BPAWN if black else e.WPAWN) if pawn else 0
+            mark = (e.BPAWN if black else e.WPAWN) if pawn else e.code_of[e.type_of[t]] & ~7
             allowed = {chess.PAWN: e.PSTART, chess.KING: e.KSTART, chess.ROOK: e.RSTART}.get(e.type_of[t], 0)
             flags = v & ~(7 | e.BLACK | mark) & 0xFF
             if (v & mark) != mark or flags not in (0, allowed):
@@ -212,12 +214,12 @@ class Session:
                 okc = (4,) if e.type_of[t] == chess.KING else (0, 7, 3, 5)   # 3/5: rokta konan kale işareti korur
                 if r != home or c not in okc:
                     raise Fail(f'{where}: oynamış taşta işaret kalmış: {v:#04x} kare {sqn}')
-        # defter: enp (2 bayt) ve hm dışında hepsi FRONT
+        # defter: enp (2 bayt) ve hm dışında hepsi açılıştaki doldurmanın değeri
         enp_o = e.enp - e.ledger
-        for i in range(0x80):
-            if i in (enp_o, enp_o + 1) or (p.fifty and i == 0):
+        for i in range(base):
+            if i in (enp_o, enp_o + 1) or (p.fifty and i == p.hm):
                 continue
-            if snap[i] != e.FRONT:
+            if snap[i] != e.frame(e.ledger + i):
                 raise Fail(f'{where}: defter bozuldu: ledger+{i:#04x} = {snap[i]:#04x}')
 
     def compare(self, snap, ch, board, where):
@@ -265,7 +267,7 @@ class Session:
             snap, side = self.p.eng.encode(self.board)
             snap = bytearray(snap)
             if self.p.fifty:
-                snap[0] = (0xFF + self.board.halfmove_clock) & 0xFF
+                snap[self.p.hm] = (self.p.hm0 + self.board.halfmove_clock) & 0xFF
             uc.mem_write(self.p.eng.ledger, bytes(snap))
             cx = uc.reg_read(UC_X86_REG_CX)
             uc.reg_write(UC_X86_REG_CX, (side << 8) | (cx & 0xFF))
@@ -276,7 +278,7 @@ class Session:
 
     def on_chk(self, uc):
         self.chk_since_main += 1
-        if self.chk_since_main > 6:
+        if self.chk_since_main > 3 * 256:                # 1 derinlikte bir tur 256 eşik
             self.spin = True
             uc.emu_stop()
 

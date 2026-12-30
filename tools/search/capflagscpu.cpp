@@ -1,7 +1,7 @@
 // Bilgisayara karşı sürümlerin alma testi ve taş değeri araması: "hiç oynamadı" işaretleriyle birlikte.
 // S1; jcc next; S2; jcc nsq.r; S3 biçimi. mod 1: 1 derinlik (yalnız sıra: P < A < F < K < V; AH'yi bozan komut
 // yok), mod 3: 2+ derinlik (değerler tam 1 3 3 5 11). Son sayı 1 ise boş kare de next'e gider.
-// Kullanılan sonuç: K10 R80 P80 bos1 | shl; add 3E; jno next; dec; add E7; jno .r; xor 04  /  sub 0B; aaa
+// 30.12.2026 akşamki sürümün sonucu: K10 R80 P80 bos1 | shl; add 3E; jno next; dec; add E7; jno .r; xor 04  /  sub 0B; aaa
 //   g++ -O2 -o /tmp/capflagscpu capflagscpu.cpp
 //   /tmp/capflagscpu 1 13 4 3 3 0 1 1 ; /tmp/capflagscpu 3 14 4 3 3 0 1 1
 #include <cstdio>

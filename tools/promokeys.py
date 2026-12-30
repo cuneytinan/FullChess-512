@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from run16 import run
 
 PRE = 'a2a4\rb7b5\ra4b5\ra7a6\rb5a6\rc8b7\ra6b7\rb8c6\r'
+BOARD = 0x8000                                      # row 0 = 1st rank
 LINE = os.environ.get('LINE') == '1'
 def want(c):
     if LINE and c == 8: return None
@@ -20,16 +21,16 @@ def promote(img, code, boot):
     st = {}
     def prov(uc):
         if 'codes' not in st:                      # piece codes of this build, from the back rank R N B Q
-            row = uc.mem_read(0x7F70, 4)
-            st['codes'] = {row[i] & 0x2F: 'RNBQ'[i] for i in range(4)}
+            row = uc.mem_read(BOARD, 4)
+            st['codes'] = {row[i] & 7: 'RNBQ'[i] for i in range(4)}
         if seq: return seq.pop(0)
-        st['a8'] = uc.mem_read(0x7F00, 1)[0]
-        st['b7'] = uc.mem_read(0x7F11, 1)[0]
+        st['a8'] = uc.mem_read(BOARD + 0x70, 1)[0]
+        st['b7'] = uc.mem_read(BOARD + 0x61, 1)[0]
         return None
     run(img, prov, boot)
     v = st.get('a8', 0)
-    ok = st.get('b7') == 0 and not (v & 0x20) and (v & 0x2F) in st['codes']
-    return (st['codes'][v & 0x2F] if ok else None), v
+    ok = st.get('b7') == 0 and not (v & 0xF8) and v in st['codes']
+    return (st['codes'][v] if ok else None), v
 
 img = sys.argv[1]; boot = '--boot' in sys.argv
 codes = list(range(0x80)) + [0xE0]

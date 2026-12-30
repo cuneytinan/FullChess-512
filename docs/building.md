@@ -18,15 +18,15 @@ fullchess-cpu3    src/fullchess-cpu.asm   -DPLY=3
 
 Other combinations build too but are not prebuilt (boot / DOS bytes):
 - **The extras of `fullchess`** can be dropped one by one: without the wipe of a character taken back
-  (`-DERASE`) 470/448, with the results as `#` and `=` (no `-DCODES`) 466/443, without both 456/434,
-  without line editing as well (`-DFIFTY -DFLIP`, 5 keys per move like the other three) 447/425. How to
+  (`-DERASE`) 462/440, with the results as `#` and `=` (no `-DCODES`) 458/435, without both 448/426,
+  without line editing as well (`-DFIFTY -DFLIP`, 5 keys per move like the other three) 436/416. How to
   go back to that, step by step (in Turkish): [`GERI-DONUS.tr.md`](GERI-DONUS.tr.md).
-- **Two players**, 5 keys per move: result and flip without the 50-move rule `-DFLIP` 435/413; 50-move rule
-  only `-DLIGHT -DFIFTY` 420/400; flip only `-DLIGHT -DFLIP` 415/395; result only (no flags) 427/405;
-  board redrawn after every attempt `-DLIGHT -DREDRAW` 406/387. Line editing in the smallest version
-  `-DLIGHT -DLINE -DERASE` 427/406. 75-move rule `-DPLIES=150` (same size; the code is still `50`).
-- **Computer:** 2 plies `-DPLY=2` 482/463, 4 plies `-DPLY=4` 480/461. From 2 plies on, `-DOR2` makes the deepest level take the bitwise
-  OR of the threatened values instead of their maximum: 1 byte shorter with 3 plies, and it overrates forks.
+- **Two players**, 5 keys per move: result and flip without the 50-move rule `-DFLIP` 421/400; 50-move rule
+  only `-DLIGHT -DFIFTY` 407/388; flip only `-DLIGHT -DFLIP` 399/379; result only (no flags) 413/392;
+  board redrawn after every attempt `-DLIGHT -DREDRAW` 391/371. Line editing in the smallest version
+  `-DLIGHT -DLINE -DERASE` 415/392. 75-move rule `-DPLIES=150` (same size; the code is still `50`).
+- **Computer:** 2 plies `-DPLY=2` and 4 plies `-DPLY=4`, both 461/440, the same as 3 plies. 4 plies are slow on an old
+  machine: about 20 seconds a move on a 286, 7 on a 386 (worked out from instruction timings, not measured).
 
 ### Making your own version
 
@@ -42,7 +42,6 @@ Every feature is a flag, so a version is one line in `build.sh`: name, output fo
 | `-DCODES` | `fullchess.asm` | result as `W#` `B#` `SM` `50` instead of `#` and `=` |
 | `-DREDRAW` | `fullchess.asm`, with `-DLIGHT`, without `-DLINE` | the board is redrawn after every attempt |
 | `-DPLY=1` … `-DPLY=4` | `fullchess-cpu.asm` | how many plies the computer looks ahead |
-| `-DOR2` | `fullchess-cpu.asm`, 2+ plies | rougher count at the deepest level |
 
 The protection against wrong keys has no flag: it is always there. A boot sector has room for 510 bytes; NASM stops
 with an error when a version is larger. After any change run `python3 tools/check.py`: it reads the flags from
@@ -54,9 +53,10 @@ Edit `src/`, run `python3 tools/check.py`, read the size column.
 - All versions come from two sources with `%ifdef` options, so a byte saved in one version can break
   another; `check.py` builds and tests them all.
 - The direction lists must stay in one 256-byte page with their descriptor table.
-- `perft.py` needs the labels `try.ok` and `pkey`.
-- A few bytes do two jobs (a jump's distance is also the next byte). If a change moves them, NASM stops with
-  `TIMES value -1 is negative` at the comment that says so; write the ordinary jump there again.
+- The test tools need the labels `try.ok` and `pkey`, in the computer source also `try.bot` and `try.oq`. They cost no bytes.
+- A few bytes of the descriptor tables do two jobs (a descriptor that is also a step in a direction list). If a change
+  breaks such a match, NASM stops with `TIMES value -1 is negative` on the line that checks it; lay the table out again
+  with `tools/search/tablo.py`.
 - `tools/search/` has the brute-force searches behind several instruction sequences;
   `tools/overlap.py` measures identical machine code against another program.
 - Tricks from other programs are left out on purpose: see
@@ -67,7 +67,7 @@ Edit `src/`, run `python3 tools/check.py`, read the size column.
 ```
 pip install unicorn chess
 python3 tools/check.py          # quick: every version, about 1 minute on 2 cores
-python3 tools/check.py full     # everything, perft to depth 4: about 40 minutes on 2 cores
+python3 tools/check.py full     # everything, perft to depth 4: about an hour and a half on 2 cores
 ```
 
 `tools/check.py` rebuilds every version, compares the sizes with `tools/sizes.txt`, warns when NASM
@@ -85,11 +85,12 @@ DOS services; boot sectors start with random register values.
   legal.
 - `inputfuzz.py`, `promokeys.py`, `botpromo.py` — wrong keys, Backspace, missing keys, line editing and
   the row on the screen, every promotion key, the computer's promotion.
-- `keyscan.py` — every two-key input (256 × 256 codes) as the *from* and as the *to* square; only a1–h8
-  may count as a square.
+- `keyscan.py` — every two-key input (256 × 256 codes) as the *from* and as the *to* square of a move that is typed and
+  played; only a1–h8 may count as a square.
 - `edge/` — 61 tricky positions played end to end, the whole state compared with python-chess after
-  every attempt; perft on them; 100 quiet plies from the start position.
-- `qboot.py` — boots an image in QEMU and takes screenshots.
+  every attempt; perft on them; the 50-move rule played out, also from the very first move.
+- `qboot.py`, `qplay.py` — on a real BIOS (QEMU + SeaBIOS): boot an image and take a screenshot; play random games and
+  check the screen after every move.
 
-**Last full run (30 December 2026): 0 failures.** Outputs are kept in [`TEST_RESULTS.txt`](../TEST_RESULTS.txt); `test.sh` is the
+**Last full run (31 December 2026): 0 failures.** Outputs are kept in [`TEST_RESULTS.txt`](../TEST_RESULTS.txt); `test.sh` is the
 older long regression with fixed seeds.

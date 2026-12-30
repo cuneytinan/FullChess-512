@@ -18,12 +18,17 @@ How it works
   positions (pieces, castling rights, e.p. square) with python-chess.
 
 What the source must provide (labels cost no bytes)
-  root     entry of the move scan (CH = side to move: 0 White, BLACK Black; CL = 0)
+  root     entry of the move scan (CH = side to move: 0 White, BLACK Black; CL = 0, or the threshold
+           of the 1-ply version: only moves capturing exactly that value are tried)
+  try.bot  (1 ply) the jump that plays the computer's first legal move
+  try.oq   (1 ply, boot) the instruction that makes the computer always promote to a queen
+  ROW1     row of the 1st rank in the board page: 0 or 7
   try.ok   reached when a tried move is legal, with the stack as right after try's pusha
   pkey     byte holding the last promotion key (upper-case letter)
-  board, ledger, enp, save, inp (and best for the vs-computer source); piece constants
+  board, ledger, enp, save (and best for the vs-computer source); piece constants
   PAWN ROOK BISHOP KING KNIGHT QUEEN BLACK KSTART RSTART PSTART FRONT, and WPAWN or BPAWN for a mark on the pawns of one side.
-  The 16-wide board page (row 0 = rank 8, 8 frame columns) is assumed.
+  The 16-wide board page is assumed: 8 board and 8 frame columns, ranks upwards or downwards (ROW1). A frame
+  square holds FRONT, or, when FRONT is 0x88, its own address & 0x88.
 
 usage: perft.py SOURCE.asm [NASM -D flags] [--depth N] [--verify D] [--pos 1,2,3,4,4m,5,6]
                 [--same-as FILE]   (also check that FILE is byte-identical to this build)
@@ -46,8 +51,7 @@ POSITIONS = {   # name: (FEN, [perft d1, d2, d3, d4])
     '6':  ('r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10', [46, 2079, 89890, 3894594]),
 }
 STOP = 0x0600                    # return address of the scan: emulation stops here
-STACK = 0xF000                   # below the typed-move slot at 0xFFFC (two-player source)
-SPAN = 0x180                     # ledger (0x80 bytes) + board page (0x100 bytes)
+STACK = 0xA000                   # free memory in every build; the typed text is looked up right above it
 PROMO_KEYS = {  # piece -> code in the promotion key slot: the upper-case letter
     chess.QUEEN: 0x0D, chess.KNIGHT: ord('N'), chess.ROOK: ord('R'), chess.BISHOP: ord('B')}
 
@@ -82,39 +86,49 @@ class Engine:
         self.ply = int(ply[0].split('=')[1]) if ply else (2 if self.cpu else 0)
         self.code_of = {chess.PAWN: s['PAWN'], chess.KNIGHT: s['KNIGHT'], chess.BISHOP: s['BISHOP'],
                         chess.ROOK: s['ROOK'], chess.QUEEN: s['QUEEN'], chess.KING: s['KING']}
-        self.type_of = {v: k for k, v in self.code_of.items()}
+        self.type_of = {v & 7: k for k, v in self.code_of.items()}
         self.BLACK, self.FRONT = s['BLACK'], s['FRONT']
         self.KSTART, self.RSTART = s.get('KSTART', s.get('UNMOVED')), s.get('RSTART', s.get('UNMOVED'))
         self.BPAWN, self.WPAWN = s.get('BPAWN', 0), s.get('WPAWN', 0)      # mark on the pawns of one side
         self.PSTART = s.get('PSTART', 0)                 # flag of a pawn that has not moved yet
         self.board, self.ledger, self.enp = s['board'], s['ledger'], s['enp']
+        self.flip = 0 if s['ROW1'] else 7                # row of the board page = 7 - rank, or rank (^ 7)
         self.base = self.board - self.ledger             # offset of the board inside a snapshot
+        self.span = self.base + 0x100                    # a snapshot: the ledger and the board page
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
         mu.mem_map(0, 0x110000)
         mu.mem_write(s['ORIGIN'], self.code)
         for r in (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS):
             mu.reg_write(r, 0)
+        for label in ('try.bot', 'try.oq'):              # 1 ply: the jump that plays Black's first legal move at
+            if label in s:                               # once, and (boot) "Black always promotes to a queen": the
+                mu.mem_write(s[label], b'\x90\x90')      # scan has to go on with all four pieces, so NOP both
         self.found = []
         self.top_sp = STACK - 2 - 2 - 16                 # return slot, call try, pusha
         mu.hook_add(UC_HOOK_CODE, self._legal, begin=s['try.ok'], end=s['try.ok'])
-        if 'inp' in s and not self.cpu:
-            mu.mem_write(s['inp'], b'\0\0\0\0')          # typed move: never equal to a square
 
     def _legal(self, uc, addr, size, user):
         sp = uc.reg_read(UC_X86_REG_SP)
         if sp != self.top_sp:                            # a deeper search level (vs-computer, PLY >= 3)
             return
         frame = uc.mem_read(sp, 4)
-        to, frm = frame[0], frame[2]                     # low bytes of the saved DI / SI
-        self.found.append((bytes(uc.mem_read(self.ledger, SPAN)), frm, to))
+        frm, to = frame[0], frame[2]                     # low bytes of the saved DI / SI
+        self.found.append((bytes(uc.mem_read(self.ledger, self.span)), frm, to))
+
+    def frame(self, a):
+        """The byte the program's fill loop leaves at address a."""
+        return 0 if not a & 0x88 else a & 0x88 if self.FRONT == 0x88 else self.FRONT
+
+    def row(self, sq):
+        return 7 - chess.square_rank(sq) ^ self.flip
 
     # --- positions -------------------------------------------------------------------------
     def encode(self, board):
         """python-chess Board -> (snapshot bytes, side code)."""
-        mem = bytearray(SPAN)
-        for i in range(SPAN):
+        mem = bytearray(self.span)
+        for i in range(self.span):
             a = (self.ledger + i) & 0xFF
-            mem[i] = self.FRONT if (a & 0x88) else 0
+            mem[i] = self.frame(a)
         for sq, p in board.piece_map().items():
             v = self.code_of[p.piece_type]
             if p.color == chess.BLACK:
@@ -122,9 +136,9 @@ class Engine:
             if p.piece_type == chess.PAWN:
                 v |= self.WPAWN if p.color else self.BPAWN
                 if chess.square_rank(sq) == (1 if p.color else 6): v |= self.PSTART
-            mem[self.base + (7 - chess.square_rank(sq)) * 16 + chess.square_file(sq)] = v
+            mem[self.base + self.row(sq) * 16 + chess.square_file(sq)] = v
         def unmoved(sq, flag):
-            mem[self.base + (7 - chess.square_rank(sq)) * 16 + chess.square_file(sq)] |= flag
+            mem[self.base + self.row(sq) * 16 + chess.square_file(sq)] |= flag
         cr = board.castling_rights
         for color, ksq, rooks in ((chess.WHITE, chess.E1, (chess.H1, chess.A1)),
                                   (chess.BLACK, chess.E8, (chess.H8, chess.A8))):
@@ -132,7 +146,7 @@ class Engine:
                 if cr & chess.BB_SQUARES[r]:
                     unmoved(ksq, self.KSTART); unmoved(r, self.RSTART)
         if board.ep_square is not None:
-            sq = self.board + (7 - chess.square_rank(board.ep_square)) * 16 + chess.square_file(board.ep_square)
+            sq = self.board + self.row(board.ep_square) * 16 + chess.square_file(board.ep_square)
             o = self.enp - self.ledger
             mem[o], mem[o + 1] = sq & 0xFF, sq >> 8
         return bytes(mem), (self.BLACK if board.turn == chess.BLACK else 0)
@@ -144,7 +158,7 @@ class Engine:
         for r in range(8):
             row, empty = '', 0
             for c in range(8):
-                v = snap[b + r * 16 + c]
+                v = snap[b + (r ^ self.flip) * 16 + c]
                 if v == 0:
                     empty += 1; continue
                 if empty: row += str(empty); empty = 0
@@ -153,7 +167,7 @@ class Engine:
                 row += ch if v & self.BLACK else ch.upper()
             rows.append(row + (str(empty) if empty else ''))
         def um(r, c, code):
-            v = snap[b + r * 16 + c]
+            v = snap[b + (r ^ self.flip) * 16 + c]
             flag = self.KSTART if code == self.code_of[chess.KING] else self.RSTART
             return (v & ~self.BLACK & 0xFF) == (code | flag) and ((v & self.BLACK) != 0) == (r == 0)
         K, R = self.code_of[chess.KING], self.code_of[chess.ROOK]
@@ -168,38 +182,49 @@ class Engine:
         e = snap[o] | snap[o + 1] << 8
         ep = None
         if (e >> 8) == (self.board >> 8) and (e & 0x88) == 0:
-            ep = chess.square(e & 7, 7 - ((e >> 4) & 7))
+            ep = chess.square(e & 7, 7 - ((e >> 4 & 7) ^ self.flip))
         return ('/'.join(rows), cast or '-', ep, side)
 
     # --- the scan ----------------------------------------------------------------------------
     def scan(self, snap, side, promo=chess.QUEEN):
         """Run the program's scan on a position; return [(child snapshot, from, to)]."""
         mu, s = self.mu, self.s
+        thr = self.values() if self.cpu and self.ply == 1 else [0]     # CL: search layer, or the threshold (1 ply)
         mu.mem_write(self.ledger, snap)
         mu.mem_write(s['pkey'], bytes([PROMO_KEYS[promo]]))
-        cl, bp = 0, 0
-        if self.cpu and self.ply >= 2:                   # human mode: children of this level are leaves
-            bp = s['save']                               # the human's level buffer (the last one before the leaf)
-            mu.mem_write(bp, snap)                       # as node does: the restore reads up to bp+0x105
-            mu.mem_write(s['inp'] - s['save'] + bp, b'\0\0\0\0')            # inp: never a real move
-            mu.mem_write(s['best'] - s['save'] + bp, b'\x7f\x7f')            # best = +0x7F7F (16 bit): nothing recorded
-        else:
-            mu.mem_write(s['save'], snap)
-            if self.cpu:
-                mu.mem_write(s['best'], b'\x7f\x7f\0\0\0')               # best (16 bit from 2 plies) = +0x7F7F
-        mu.mem_write(STACK - 2, STOP.to_bytes(2, 'little'))
-        mu.reg_write(UC_X86_REG_SP, STACK - 2)
-        mu.reg_write(UC_X86_REG_CX, side << 8 | cl)
-        mu.reg_write(UC_X86_REG_BP, bp)
-        mu.reg_write(UC_X86_REG_EFLAGS, 0x0002)          # DF = 0
+        bp = s['save']                                   # 1 ply and two players: the backup; from 2 plies on also
+        mu.mem_write(bp, snap)                           # the human's level buffer (its children are leaves)
+        if self.cpu and self.ply >= 2:
+            mu.mem_write(bp, b'\x7f\x7f')                # best = +0x7F7F: nothing recorded
         self.found = []
-        try:
-            mu.emu_start(s['root'], STOP, timeout=5_000_000)
-        except UcError as e:
-            raise RuntimeError(f'emulation error {e} at {mu.reg_read(UC_X86_REG_IP):#06x}')
-        if mu.reg_read(UC_X86_REG_IP) != STOP:
-            raise RuntimeError(f'scan did not return (hang?) at {mu.reg_read(UC_X86_REG_IP):#06x}')
+        for cl in thr:
+            mu.mem_write(STACK - 2, STOP.to_bytes(2, 'little') + bytes(8))      # no typed text
+            mu.reg_write(UC_X86_REG_SP, STACK - 2)
+            mu.reg_write(UC_X86_REG_CX, side << 8 | cl)
+            mu.reg_write(UC_X86_REG_BP, bp if self.cpu and self.ply >= 2 else self.ledger)
+            mu.reg_write(UC_X86_REG_EFLAGS, 0x0002)      # DF = 0
+            try:
+                mu.emu_start(s['root'], STOP, timeout=5_000_000)
+            except UcError as e:
+                raise RuntimeError(f'emulation error {e} at {mu.reg_read(UC_X86_REG_IP):#06x}')
+            if mu.reg_read(UC_X86_REG_IP) != STOP:
+                raise RuntimeError(f'scan did not return (hang?) at {mu.reg_read(UC_X86_REG_IP):#06x}')
         return self.found
+
+    def values(self):
+        """1 ply: the thresholds at which some move is tried (quiet 0 and one per captured piece). The program
+        goes through all 256; the rest try nothing, which is checked here on the published positions."""
+        if not hasattr(self, 'thr'):
+            seen = set()
+            self.thr = [0]
+            for fen, _ in POSITIONS.values():
+                snap, side = self.encode(chess.Board(fen))
+                for sd in (side, side ^ self.BLACK):
+                    for t in range(256):
+                        self.thr = [t]
+                        if self.scan(snap, sd): seen.add(t)
+            self.thr = sorted(seen)
+        return self.thr
 
     def is_promo(self, snap, frm, to):
         return (snap[self.base + frm] & 7) == self.code_of[chess.PAWN] and (to >> 4) in (0, 7)

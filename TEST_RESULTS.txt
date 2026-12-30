@@ -1008,3 +1008,88 @@ fullchess-cpu.bin: 8426 attempts; fullchess-cpu.com: 8345 attempts; fullchess-cp
 # 12e. Result codes on 300 random final positions, boot and DOS each: 0 errors. 20000 held keys: still playable.
 # 12f. Real BIOS (QEMU + SeaBIOS): all four start and play, castling included.
 # 12g. tools/overlap.py against every Atomchess build and AttoChess: no run of 4+ identical instructions.
+
+# Part 13: the second size round, night of 30-31 December 2026 (fullchess-light 391 B, fullchess 468 B, fullchess-cpu
+# 411 B, fullchess-cpu3 461 B; see docs/DEVLOG.tr.md). No feature changed.
+# 13a. python3 tools/check.py full. The DOS programs had a shorter keyscan (--quick), listed below the table.
+version          test         result
+fullchess-cpu.bin keys         ok      17 s  12 games, 0 failing; recovery 20/20 ok; played=209, rejected=941, stray=853, erased=0, pro
+fullchess-cpu.bin keyscan      ok     798 s  589824 inputs, 0 wrong
+fullchess-cpu.bin perft        ok    1150 s  perft d4 (verified to d2), 7 positions: 0 failing  [1150 s]
+fullchess-cpu.bin promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu.bin random       ok      35 s  30 games, 0 failing; bot moves=1921, bot captures=395, bot picked a top-2ply-material move
+fullchess-cpu.bin random/mate  ok      37 s  20 games, 0 failing; bot moves=977, bot captures=223, bot picked a top-2ply-material move
+fullchess-cpu.com keys         ok      14 s  12 games, 0 failing; recovery 20/20 ok; played=209, rejected=941, stray=853, erased=0, pro
+fullchess-cpu.com perft        ok    1165 s  perft d4 (verified to d2), 7 positions: 0 failing  [1165 s]
+fullchess-cpu.com promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu.com random       ok      38 s  30 games, 0 failing; bot moves=1921, bot captures=395, bot picked a top-2ply-material move
+fullchess-cpu.com random/mate  ok      37 s  20 games, 0 failing; bot moves=977, bot captures=223, bot picked a top-2ply-material move
+fullchess-cpu3.bin keys         ok       6 s  3 games, 0 failing; recovery 20/20 ok; played=68, rejected=227, stray=195, erased=0, promo
+fullchess-cpu3.bin keyscan      ok     858 s  589824 inputs, 0 wrong
+fullchess-cpu3.bin perft        ok     818 s  perft d4 (verified to d2), 7 positions: 0 failing  [818 s]
+fullchess-cpu3.bin promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu3.bin random       ok      11 s  6 games, 0 failing; bot moves=188, bot captures=60, bot picked a top-2ply-material move 13
+fullchess-cpu3.com keys         ok       6 s  3 games, 0 failing; recovery 20/20 ok; played=68, rejected=227, stray=195, erased=0, promo
+fullchess-cpu3.com perft        ok    1084 s  perft d4 (verified to d2), 7 positions: 0 failing  [1084 s]
+fullchess-cpu3.com promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu3.com random       ok      11 s  6 games, 0 failing; bot moves=188, bot captures=60, bot picked a top-2ply-material move 13
+fullchess-light.bin keys         ok       2 s  20 games, 0 failing; recovery 20/20 ok; played=274, rejected=1266, stray=1161, erased=0, p
+fullchess-light.bin keyscan      ok     592 s  589824 inputs, 0 wrong
+fullchess-light.bin perft        ok     540 s  perft d4 (verified to d2), 7 positions: 0 failing  [540 s]
+fullchess-light.bin promotion    ok       1 s  129 keys, 0 failing
+fullchess-light.bin random       ok       8 s  40 games, 0 failing; moves=3520, illegal=1907, mate=0, stale=2, castle=14, ep=10, promo=18
+fullchess-light.bin targeted     ok       1 s  failing: 0
+fullchess-light.com keys         ok       3 s  20 games, 0 failing; recovery 20/20 ok; played=274, rejected=1266, stray=1161, erased=0, p
+fullchess-light.com perft        ok     551 s  perft d4 (verified to d2), 7 positions: 0 failing  [550 s]
+fullchess-light.com promotion    ok       1 s  129 keys, 0 failing
+fullchess-light.com random       ok       6 s  40 games, 0 failing; moves=3520, illegal=1907, mate=0, stale=2, castle=14, ep=10, promo=18
+fullchess-light.com targeted     ok       0 s  failing: 0
+fullchess.bin    keys         ok       5 s  20 games, 0 failing; recovery 40/40 ok; played=859, rejected=969, stray=3106, erased=3106,
+fullchess.bin    keyscan      ok     622 s  589824 inputs, 0 wrong
+fullchess.bin    perft        ok     559 s  perft d4 (verified to d2), 7 positions: 0 failing  [559 s]
+fullchess.bin    promotion    ok       4 s  129 keys, 0 failing
+fullchess.bin    random       ok      14 s  40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fullchess.bin    random/quiet ok      14 s  40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, f
+fullchess.bin    targeted     ok       3 s  failing: 0
+fullchess.com    keys         ok       5 s  20 games, 0 failing; recovery 40/40 ok; played=859, rejected=969, stray=3106, erased=3106,
+fullchess.com    perft        ok     556 s  perft d4 (verified to d2), 7 positions: 0 failing  [556 s]
+fullchess.com    promotion    ok       3 s  129 keys, 0 failing
+fullchess.com    random       ok       8 s  40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fullchess.com    random/quiet ok      12 s  40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, f
+fullchess.com    targeted     ok       2 s  failing: 0
+
+44 of 44 tests passed
+(perft of fullchess-cpu3.com is a second run: in the first one the stack of the test itself lay over the byte in which
+this build keeps the 5th key, so it saw only promotions to a queen. The test's stack is at 0xA000 now.)
+
+fullchess-light.com keyscan --quick  131072 inputs, 0 wrong
+fullchess.com       keyscan --quick  131072 inputs, 0 wrong
+fullchess-cpu.com   keyscan --quick  131072 inputs, 0 wrong
+fullchess-cpu3.com  keyscan --quick  131072 inputs, 0 wrong
+
+# 13b. bash test.sh: all 24 lines are identical to Part 12b (same moves, captures, mates and stalemates in every game).
+
+# 13c. tools/edge/e2e.py (61 or 49 positions, random walks from them), 0 errors:
+fullchess.bin / .com: 12242 attempts each; fullchess-light.bin / .com: 11657 each; fullchess-cpu.bin 8426, .com 8345
+(--walk 20); fullchess-cpu3.bin 4837, .com 4957 (--walk 2).
+Not prebuilt, 0 errors: fullchess with -DFIFTY -DFLIP (.bin and .com), the same with -DLINE, with -DLINE -DCODES, with
+-DLINE -DERASE; the shipped flags with -DPLIES=150; -DFLIP; -DLIGHT -DFIFTY; -DLIGHT -DLINE -DERASE; and -DPLY=2.
+perft to depth 3 for 1, 2, 3 and 4 plies, .bin and .com: 0 failing.
+# 13d. tools/edge/fifty_real.py, 50- and 75-move rule played out, also from the first move of the game: 0 errors.
+# 13e. Same moves as the previous boot sectors: fullchess-cpu 20 games, 2854 half-moves; fullchess-cpu3 5 games, 318.
+
+# 13f. Real BIOS: python3 tools/qplay.py (QEMU + SeaBIOS), random games, the screen compared after every move:
+fullchess-light.bin: 120 half-moves, every screen right; castling 1, en passant 0, promotion 1, capture 16
+fullchess-light.bin: 120 half-moves, every screen right; castling 1, en passant 1, promotion 0, capture 14
+fullchess-light.bin: 120 half-moves, every screen right; castling 1, en passant 1, promotion 0, capture 14
+fullchess.bin: 120 half-moves, every screen right; castling 1, en passant 0, promotion 1, capture 16
+fullchess.bin: 120 half-moves, every screen right; castling 1, en passant 1, promotion 0, capture 14
+fullchess.bin: 120 half-moves, every screen right; castling 1, en passant 1, promotion 0, capture 14
+fullchess-cpu.bin: 100 half-moves, every screen right; castling 0, en passant 0, promotion 0, capture 3
+fullchess-cpu.bin: 100 half-moves, every screen right; castling 0, en passant 0, promotion 0, capture 4
+fullchess-cpu.bin: 100 half-moves, every screen right; castling 0, en passant 0, promotion 0, capture 3
+fullchess-cpu3.bin: 60 half-moves, every screen right; castling 0, en passant 0, promotion 0, capture 1
+fullchess-cpu3.bin: 44 half-moves, every screen right; castling 0, en passant 0, promotion 0, capture 3; ended by mate
+fullchess-cpu3.bin: 60 half-moves, every screen right; castling 0, en passant 0, promotion 0, capture 1
+# 13g. tools/overlap.py against every Atomchess build and AttoChess: no run of 4+ identical instructions; the longest
+# identical byte run is 5 bytes.

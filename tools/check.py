@@ -2,7 +2,7 @@
 """One command to check every version after a change to the source.
 
     python3 tools/check.py            # quick: about a minute; run it after every edit
-    python3 tools/check.py full       # everything, perft to depth 4: about 40 minutes on 2 cores
+    python3 tools/check.py full       # everything, perft to depth 4: about an hour and a half on 2 cores
     python3 tools/check.py quick --only fullchess,fullchess-light   # some versions only
     python3 tools/check.py --save-sizes                        # accept current sizes as baseline
 
@@ -142,7 +142,8 @@ def jobs_for(name, src, flags, binp, com, full):
             out.append((lab, 'keys', [py, t('inputfuzz.py'), prog, n(4, 20), '29', *boot], env))
             out.append((lab, 'promotion', [py, t('promokeys.py'), prog, *boot], env))
         if full:
-            out.append((lab, 'keyscan', [py, t('keyscan.py'), prog, *boot, *(['--line'] if not cpu else [])], env))
+            out.append((lab, 'keyscan', [py, t('keyscan.py'), prog, *boot, '--row1=7' if cpu else '--row1=0',
+                                   *(['--1ply'] if ply == 1 and cpu else [])], env))
     return out
 
 

@@ -13,7 +13,7 @@ stalemate).
 
 | Program | Size | Platform | Castling | En passant | Promotion choice | Rejects illegal moves¹ | Ends on mate / stalemate |
 |---|---|---|---|---|---|---|---|
-| **FullChess** | **406–478 B** | boot sector | ✓ | ✓ | ✓² | ✓ | ✓³ |
+| **FullChess** | **391–468 B** | boot sector | ✓ | ✓ | ✓² | ✓ | ✓³ |
 | AttoChess (2026) | 272 B | DOS | ✗ | ✗ | ✗ no promotion | ✗ | ✗ |
 | LeanChess | 288 B | DOS / BIOS | ✗ | ✗ | ✗ no promotion | ✗ | ✗ |
 | Toledo Atomchess | 326–392 B | boot sector | ✗ | ✗ | ✗ no promotion | ✗ | ? |
@@ -44,32 +44,30 @@ not use them, so that the code stays our own; this is what they would save.
 |---|---|---|
 | Toledo Atomchess (326–392 B) | Pawn moves told apart by their place in the direction list (`inc`/`cmp`/`dec` flag trick) | **2 bytes** shorter; **3 bytes** in the computer versions (measured) |
 | Toledo Atomchess | Stepping with the square in AX: `xchg ax,di` / `add al,[bx]` / `xchg ax,di` | **1 byte** shorter in the computer versions (measured) |
-| Toledo Atomchess | Letter table holding "letter − piece code" | about 1 byte with the old piece codes; does not fit the black-pawn mark |
+| Toledo Atomchess | Letter table holding "letter − piece code" | about 1 byte with the old piece codes; does not fit the mark on one side's pawns |
 | Toledo Atomchess | Piece selection with `cmp`/`sbb`; square input with `imul`/`lea` | not shorter |
 | LeanChess (288 B), AttoChess (272 B) | Letters computed with an `add`, if the bishop is shown as `O` | a few bytes, with a non-standard letter; not measured |
 | LeanChess, AttoChess | Only half of the directions stored, the rest negated | a few bytes; not measured |
 | ChessLin (2016) | Direction lists that share bytes (bishop −15, −17 = white pawn's first two) | **2 bytes** shorter in the two-player versions (measured; found independently twice, left out); no gain against the computer, where the pawn's list fills a gap in the descriptor table |
-| ChessLin (2016) | Typed square turned into a board address with `sub ax,'a1'` / `aad 16` | **1 byte** shorter in the computer versions (measured) |
+| ChessLin (2016) | Typed square turned into a board address with `sub ax,'a1'` / `aad 16` | nothing any more: no version turns the typed text into squares now |
 | ChessLin (2016) | Back rank packed into a 32-bit constant, FPU stores to clear memory | needs a 386 and an FPU; FullChess targets a 286 |
 | BootChess (487 B), Atomchess Reloaded (779 B) | Different designs | nothing we found would help |
 | Super Micro Chess (455 / 583 B) | Only executables and a C version are published | no assembly source to compare |
 
-The ChessLin rows were measured on the code of 30 December 2026 before its last size round, the Atomchess rows on
-the code before that; they were not measured again on today's code.
+The ChessLin rows were measured on an earlier code of 30 December 2026, the Atomchess rows on the code before that; they
+were not measured again on today's code.
 
 ## Credits
 
 - **Óscar Toledo G., [Toledo Atomchess](https://nanochess.org/chess6.html)** (© 2015–2019). FullChess
-  started from Atomchess's design and keeps these ideas from it: the board page at `0x7F00` with
-  loops that end at `0x8000`, frame squares that start a new row in the printout, the shape of the
-  set-up loop and the order of the pawn directions. The code is our own: a check on 30 December 2026
+  started from Atomchess's design and keeps these ideas from it: the 16-wide board page next to
+  `0x8000`, where the sign of the address ends the loops, frame squares that start a new row in the printout, the shape
+  of the set-up loop and the order of the pawn directions. The code is our own: a check on 31 December 2026
   (`tools/overlap.py`) against every Atomchess build finds no run of four or more identical
   instructions in any version; the longest identical byte run is 5 bytes. The sources of BootChess,
   ChessLin, LeanChess and AttoChess share no such run either.
-- **BootChess** (2015) and **ChessLin** (2016), both by Olivier Poudade, already turned typed coordinates into a
-  0x88 square with `aad` (`-10h` and `16`); our `aad 0xF0` was found independently.
-  BootChess also marks a pawn that has moved; FullChess marks the king, rooks and pawns that have not, with
-  code of its own.
+- **BootChess** (2015), by Olivier Poudade, already marks a pawn that has moved; FullChess marks the king, rooks and
+  pawns that have not, with code of its own.
 - The rule set was inspired by level L1 of [FideLite](https://github.com/cuneytinan/FideLite); FullChess is an
   independent project.
 - Testing: [python-chess](https://python-chess.readthedocs.io/), [Unicorn](https://www.unicorn-engine.org/);

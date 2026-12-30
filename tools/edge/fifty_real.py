@@ -37,7 +37,9 @@ def main():
     cases = [(f'{L}. yarım hamle sessiz', A, L, False),
              (f'{L}. yarım hamle mat (...Qh4#)', A, L - 1, True),
              (f'{L - 1}. yarım hamle mat', Bo, L - 2, True),
-             (f'{L - 1}. yarım hamle sessiz, oyun sürmeli', A, L - 1, False)]
+             (f'{L - 1}. yarım hamle sessiz, oyun sürmeli', A, L - 1, False),
+             (f'ilk hamleden başlayarak {L} sessiz yarım hamle', [], L, False),
+             (f'ilk hamleden başlayarak {L - 1} sessiz yarım hamle, oyun sürmeli', [], L - 1, False)]
     fails = 0
     for name, op, q, mate in cases:
         seq, bb = game(op, q, mate)
