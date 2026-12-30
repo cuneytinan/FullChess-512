@@ -787,3 +787,137 @@ fullchess.com    targeted     ok       3 s  failing: 0
 # leaves per version), fifty_real.py and promo_random.py: every result line identical to Part 9, 0 failing.
 # Also tried and not taken: the 1-ply computer with the two-player piece codes (ordered capture test 18 bytes):
 # same 30 test games as fullchess-cpu (test.sh line identical), but 459 / 444 B instead of 456 / 439 B.
+
+# Part 11: wrong-key protection in all four versions, line editing and result codes in fullchess, and the size
+# round of 30 December 2026 (fullchess-light 443 B, fullchess 510 B, fullchess-cpu 461 B, fullchess-cpu3 508 B;
+# see docs/DEVLOG.tr.md).
+# 11a. python3 tools/check.py full: 48 of 48 passed. Two runs put together (2215 s for all versions; 1169 s for the
+# three 5-key versions, repeated after their last change). New: keyscan (every two-key input, 256 x 256 codes, as the
+# from and as the to square: only a1-h8 may count as a square); keys (inputfuzz.py) follows a model of the input, in
+# fullchess with typing mistakes, Backspace and the row on the screen; perft to depth 4 for the 3-ply computer too.
+# Counter-check: keyscan.py on the previous DOS programs finds 32512 wrong inputs of 131072.
+version          test         result
+fullchess-cpu.bin keys         ok       3 s  12 games, 0 failing; recovery 20/20 ok; played=209, rejected=941, stray=853, erased=0, pro
+fullchess-cpu.bin keyscan      ok       9 s  131072 inputs, 0 wrong
+fullchess-cpu.bin perft        ok     358 s  perft d4 (verified to d2), 7 positions: 0 failing  [358 s]
+fullchess-cpu.bin promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu.bin random       ok      12 s  30 games, 0 failing; bot moves=1921, bot captures=395, bot picked a top-2ply-material move
+fullchess-cpu.bin random/mate  ok      57 s  20 games, 0 failing; bot moves=977, bot captures=223, bot picked a top-2ply-material move 
+fullchess-cpu.com keys         ok       3 s  12 games, 0 failing; recovery 20/20 ok; played=209, rejected=941, stray=853, erased=0, pro
+fullchess-cpu.com keyscan      ok       9 s  131072 inputs, 0 wrong
+fullchess-cpu.com perft        ok     357 s  perft d4 (verified to d2), 7 positions: 0 failing  [357 s]
+fullchess-cpu.com promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu.com random       ok      11 s  30 games, 0 failing; bot moves=1921, bot captures=395, bot picked a top-2ply-material move
+fullchess-cpu.com random/mate  ok      58 s  20 games, 0 failing; bot moves=977, bot captures=223, bot picked a top-2ply-material move 
+fullchess-cpu3.bin keys         ok       7 s  3 games, 0 failing; recovery 20/20 ok; played=68, rejected=227, stray=195, erased=0, promo
+fullchess-cpu3.bin keyscan      ok      11 s  131072 inputs, 0 wrong
+fullchess-cpu3.bin perft        ok     325 s  perft d4 (verified to d2), 7 positions: 0 failing  [325 s]
+fullchess-cpu3.bin promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu3.bin random       ok      12 s  6 games, 0 failing; bot moves=188, bot captures=60, bot picked a top-2ply-material move 13
+fullchess-cpu3.com keys         ok       6 s  3 games, 0 failing; recovery 20/20 ok; played=68, rejected=227, stray=195, erased=0, promo
+fullchess-cpu3.com keyscan      ok       8 s  131072 inputs, 0 wrong
+fullchess-cpu3.com perft        ok     343 s  perft d4 (verified to d2), 7 positions: 0 failing  [342 s]
+fullchess-cpu3.com promotion    ok       0 s  10 keys, 0 failing
+fullchess-cpu3.com random       ok      10 s  6 games, 0 failing; bot moves=188, bot captures=60, bot picked a top-2ply-material move 13
+fullchess-light.bin keys         ok       3 s  20 games, 0 failing; recovery 20/20 ok; played=274, rejected=1266, stray=1161, erased=0, p
+fullchess-light.bin keyscan      ok       8 s  131072 inputs, 0 wrong
+fullchess-light.bin perft        ok     339 s  perft d4 (verified to d2), 7 positions: 0 failing  [339 s]
+fullchess-light.bin promotion    ok       3 s  129 keys, 0 failing
+fullchess-light.bin random       ok      13 s  40 games, 0 failing; moves=3520, illegal=1907, mate=0, stale=2, castle=14, ep=10, promo=18
+fullchess-light.bin targeted     ok       1 s  failing: 0
+fullchess-light.com keys         ok       3 s  20 games, 0 failing; recovery 20/20 ok; played=274, rejected=1266, stray=1161, erased=0, p
+fullchess-light.com keyscan      ok       7 s  131072 inputs, 0 wrong
+fullchess-light.com perft        ok     341 s  perft d4 (verified to d2), 7 positions: 0 failing  [341 s]
+fullchess-light.com promotion    ok       3 s  129 keys, 0 failing
+fullchess-light.com random       ok      14 s  40 games, 0 failing; moves=3520, illegal=1907, mate=0, stale=2, castle=14, ep=10, promo=18
+fullchess-light.com targeted     ok       1 s  failing: 0
+fullchess.bin    keys         ok       7 s  20 games, 0 failing; recovery 40/40 ok; played=859, rejected=969, stray=3106, erased=3106,
+fullchess.bin    keyscan      ok     639 s  589824 inputs, 0 wrong
+fullchess.bin    perft        ok     328 s  perft d4 (verified to d2), 7 positions: 0 failing  [328 s]
+fullchess.bin    promotion    ok       5 s  129 keys, 0 failing
+fullchess.bin    random       ok      17 s  40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fullchess.bin    random/quiet ok      21 s  40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, f
+fullchess.bin    targeted     ok       4 s  failing: 0
+fullchess.com    keys         ok       6 s  20 games, 0 failing; recovery 40/40 ok; played=859, rejected=969, stray=3106, erased=3106,
+fullchess.com    keyscan      ok     641 s  589824 inputs, 0 wrong
+fullchess.com    perft        ok     334 s  perft d4 (verified to d2), 7 positions: 0 failing  [333 s]
+fullchess.com    promotion    ok       3 s  129 keys, 0 failing
+fullchess.com    random       ok      11 s  40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fullchess.com    random/quiet ok      15 s  40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, f
+fullchess.com    targeted     ok       3 s  failing: 0
+
+# 11b. bash test.sh (fixed seeds): every line has the same games and counts as the previous builds.
+## bin
+fullchess.bin targeted         failing: 0
+fullchess.bin random           40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fullchess.bin random(quiet)    40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, fifty=6
+fullchess.bin promotion keys   129 keys, 0 failing
+fullchess-light.bin targeted   failing: 0
+fullchess-light.bin random     40 games, 0 failing; moves=3520, illegal=1907, mate=0, stale=2, castle=14, ep=10, promo=18
+fullchess-light.bin promotion keys 129 keys, 0 failing
+fullchess-cpu.bin              30 games, 0 failing; bot moves=1921, bot captures=395, bot picked a top-2ply-material move 1635/1921, mates=2, stalemates=0, bot-spun=0
+fullchess-cpu.bin (mate-seeking) 20 games, 0 failing; bot moves=977, bot captures=223, bot picked a top-2ply-material move 862/977, mates=5, stalemates=0, bot-spun=5
+fullchess-cpu.bin bot promotion 10 keys, 0 failing
+fullchess-cpu3.bin             6 games, 0 failing; bot moves=222, bot captures=66, bot picked a top-2ply-material move 181/222, mates=3, stalemates=2, bot-spun=0
+fullchess-cpu3.bin bot promotion 10 keys, 0 failing
+## com
+fchess.com targeted            failing: 0
+fchess.com random              40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fchess.com random(quiet)       40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, fifty=6
+fchess.com promotion keys      129 keys, 0 failing
+fclite.com targeted            failing: 0
+fclite.com random              40 games, 0 failing; moves=3520, illegal=1907, mate=0, stale=2, castle=14, ep=10, promo=18
+fclite.com promotion keys      129 keys, 0 failing
+fcvscpu.com                    30 games, 0 failing; bot moves=1921, bot captures=395, bot picked a top-2ply-material move 1635/1921, mates=2, stalemates=0, bot-spun=0
+fcvscpu.com (mate-seeking)     20 games, 0 failing; bot moves=977, bot captures=223, bot picked a top-2ply-material move 862/977, mates=5, stalemates=0, bot-spun=5
+fcvscpu.com bot promotion      10 keys, 0 failing
+fcvscpu3.com                   6 games, 0 failing; bot moves=222, bot captures=66, bot picked a top-2ply-material move 181/222, mates=3, stalemates=2, bot-spun=0
+fcvscpu3.com bot promotion     10 keys, 0 failing
+
+# 11c. Edge-case tests (tools/edge/), boot sector and DOS:
+fullchess-light.bin: 49 pozisyon, 40 yürüyüş; deneme=13421 oynanan=3938 reddedilen=9483 bilgisayar=0 oyun-sonu=0; HATA=0  [34 s]
+fullchess-light.com: 49 pozisyon, 40 yürüyüş; deneme=13421 oynanan=3938 reddedilen=9483 bilgisayar=0 oyun-sonu=0; HATA=0  [30 s]
+fullchess.bin: 61 pozisyon, 40 yürüyüş; deneme=13362 oynanan=3769 reddedilen=9593 bilgisayar=0 oyun-sonu=174; HATA=0  [35 s]
+fullchess.com: 61 pozisyon, 40 yürüyüş; deneme=13362 oynanan=3769 reddedilen=9593 bilgisayar=0 oyun-sonu=174; HATA=0  [38 s]
+fullchess-cpu.bin: 49 pozisyon, 40 yürüyüş; deneme=9725 oynanan=2998 reddedilen=6727 bilgisayar=2999 oyun-sonu=31; HATA=0  [35 s]
+fullchess-cpu.com: 49 pozisyon, 40 yürüyüş; deneme=9570 oynanan=2861 reddedilen=6709 bilgisayar=2865 oyun-sonu=23; HATA=0  [37 s]
+fullchess-cpu3.bin: 49 pozisyon, 10 yürüyüş; deneme=2377 oynanan=817 reddedilen=1560 bilgisayar=829 oyun-sonu=9; HATA=0  [39 s]
+fullchess-cpu3.com: 49 pozisyon, 10 yürüyüş; deneme=2589 oynanan=887 reddedilen=1702 bilgisayar=898 oyun-sonu=8; HATA=0  [40 s]
+fullchess.boot: 50 hamle gerçek oyun testi, HATA=0
+fullchess.dos: 50 hamle gerçek oyun testi, HATA=0
+fullchess-cpu3.boot: 102 rastgele deneme (5. tuş n/r/b, terfisi olan pozisyon), ilk denemede reddedilen yasal hamle: 0 (%0.0)  [4 s]
+fullchess-cpu3.dos: 102 rastgele deneme (5. tuş n/r/b, terfisi olan pozisyon), ilk denemede reddedilen yasal hamle: 0 (%0.0)  [5 s]
+fullchess-light.bin perft d3 (her düğüm doğrulandı): 61 pozisyon, 479839 yaprak; HATA=0  [32 s]
+fullchess.bin perft d3 (her düğüm doğrulandı): 61 pozisyon, 479839 yaprak; HATA=0  [33 s]
+fullchess-cpu.bin perft d3 (her düğüm doğrulandı): 61 pozisyon, 479839 yaprak; HATA=0  [34 s]
+fullchess-cpu3.bin perft d3 (her düğüm doğrulandı): 61 pozisyon, 479839 yaprak; HATA=0  [33 s]
+
+# 11d. Not built, tested so that an extra of fullchess can be dropped with its flag (docs/GERI-DONUS.tr.md):
+# base = -DFIFTY -DFLIP (490 B), line = + -DLINE (490 B), noerase = + -DLINE -DCODES (504 B), nocodes = + -DLINE -DERASE
+# (500 B), 75 = the shipped flags with -DPLIES=150, lightl = -DLIGHT -DLINE -DERASE (453 B).
+fullchess-base.bin: 61 pozisyon, 20 yürüyüş; deneme=11915 oynanan=3292 reddedilen=8623 bilgisayar=0 oyun-sonu=169; HATA=0  [33 s]
+fullchess-base.com: 61 pozisyon, 20 yürüyüş; deneme=11915 oynanan=3292 reddedilen=8623 bilgisayar=0 oyun-sonu=169; HATA=0  [28 s]
+fullchess-line.bin: 61 pozisyon, 20 yürüyüş; deneme=12242 oynanan=3328 reddedilen=8914 bilgisayar=0 oyun-sonu=169; HATA=0  [36 s]
+fullchess-noerase.bin: 61 pozisyon, 20 yürüyüş; deneme=12242 oynanan=3328 reddedilen=8914 bilgisayar=0 oyun-sonu=169; HATA=0  [38 s]
+fullchess-nocodes.bin: 61 pozisyon, 20 yürüyüş; deneme=12242 oynanan=3328 reddedilen=8914 bilgisayar=0 oyun-sonu=169; HATA=0  [37 s]
+fullchess-75.bin: 61 pozisyon, 20 yürüyüş; deneme=12242 oynanan=3328 reddedilen=8914 bilgisayar=0 oyun-sonu=169; HATA=0  [36 s]
+fullchess-lightl.bin: 49 pozisyon, 20 yürüyüş; deneme=11242 oynanan=3115 reddedilen=8127 bilgisayar=0 oyun-sonu=0; HATA=0  [30 s]
+# The steps of docs/GERI-DONUS.tr.md carried out on a copy: check.py full --only fullchess, 14 of 14 passed (490 / 472 B):
+fullchess.bin    keys         ok       5 s  20 games, 0 failing; recovery 20/20 ok; played=274, rejected=1266, stray=1161, erased=0, p
+fullchess.bin    keyscan      ok      11 s  131072 inputs, 0 wrong
+fullchess.bin    perft        ok     360 s  perft d4 (verified to d2), 7 positions: 0 failing  [360 s]
+fullchess.bin    promotion    ok       4 s  129 keys, 0 failing
+fullchess.bin    random       ok      15 s  40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fullchess.bin    random/quiet ok      20 s  40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, f
+fullchess.bin    targeted     ok       4 s  failing: 0
+fullchess.com    keys         ok       4 s  20 games, 0 failing; recovery 20/20 ok; played=274, rejected=1266, stray=1161, erased=0, p
+fullchess.com    keyscan      ok       7 s  131072 inputs, 0 wrong
+fullchess.com    perft        ok     364 s  perft d4 (verified to d2), 7 positions: 0 failing  [364 s]
+fullchess.com    promotion    ok       4 s  129 keys, 0 failing
+fullchess.com    random       ok      11 s  40 games, 0 failing; moves=2864, illegal=1508, mate=2, stale=1, castle=17, ep=6, promo=11
+fullchess.com    random/quiet ok      15 s  40 games, 0 failing; moves=3393, illegal=1756, mate=0, stale=0, castle=1, ep=0, promo=0, f
+fullchess.com    targeted     ok       3 s  failing: 0
+
+# 11e. Real BIOS (QEMU + SeaBIOS): all four play; q7q5 is refused; in fullchess a character taken back with Backspace
+# disappears from the screen, and games end with W#, B# and SM.
+# 11f. tools/overlap.py against every Atomchess build: runs of 4+ identical instructions 0 / 0 B in every version.

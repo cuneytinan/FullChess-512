@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Uçtan uca kenar durum testi: pozisyonu programın ana döngüsüne (main) yükler, hamleleri
-klavyeden 5 tuş olarak girer ve her denemeden sonra programın TÜM durumunu python-chess ile
+klavyeden girer (5 tuş; -DLINE'da Enter'la biten satır) ve her denemeden sonra programın TÜM durumunu python-chess ile
 karşılaştırır: taşlar, rok hakları (UNMOVED bitleri), geçerken alma karesi, 50 hamle sayacı,
 sıra, ekrandaki tahta, oyun sonu işareti ve çerçeve/defter baytlarının bozulmadığı.
 
-Beklenen sonuç tuşlardan programın kendi kare formülüyle hesaplanır (boot: dosya = ASCII&15,
-yatay = tarama kodu; DOS: harf|0x20), bu yüzden çöp tuşlar da tam beklentiyle denenebilir.
+Beklenen sonuç tuşlardan hesaplanır: yalnız a-h (büyük ya da küçük) ve 1-8 kare sayılır. Çöp tuşlar da
+tam beklentiyle denenir; -DLINE'da Backspace'in son karakteri sildiği hesaba katılır.
 
 usage: e2e.py VERSION boot|dos [--walk N] [--seed S] [--max-legal K] [--after K] [--only a,b]
 VERSION: fullchess-light, fullchess, fullchess-cpu, fullchess-cpu3 (and the unbuilt flag sets below)
@@ -16,23 +16,24 @@ sys.path.insert(0, os.path.dirname(HERE))      # tools/: perft.py, run16.py
 import chess
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE, UC_HOOK_INTR, UcError
 from unicorn.x86_const import *
-import perft, run16
+import check, perft, run16
 import positions
 
 ROOT = os.environ.get('FCROOT', os.path.dirname(os.path.dirname(HERE)))   # repo kökü
-VERSIONS = {  # ad: (kaynak, bayraklar)
-    'fullchess':         ('fullchess.asm', ['-DFIFTY', '-DFLIP']),
+VERSIONS = {name: (src, flags) for name, src, flags, _, _ in check.variants()}      # yayımlananlar: build.sh'den
+VERSIONS.update({     # gönderilmeyen derlemeler: ad: (kaynak, bayraklar)
+    'fullchess-base':    ('fullchess.asm', ['-DFIFTY', '-DFLIP']),      # ekler (LINE, ERASE, CODES) olmadan
+    'fullchess-line':    ('fullchess.asm', ['-DFIFTY', '-DFLIP', '-DLINE']),
+    'fullchess-noerase': ('fullchess.asm', ['-DFIFTY', '-DFLIP', '-DLINE', '-DCODES']),
+    'fullchess-nocodes': ('fullchess.asm', ['-DFIFTY', '-DFLIP', '-DLINE', '-DERASE']),
+    'fullchess-75':      ('fullchess.asm', ['-DFIFTY', '-DFLIP', '-DPLIES=150', '-DLINE', '-DERASE', '-DCODES']),
     'fullchess-no50':    ('fullchess.asm', ['-DFLIP']),
     'fullchess-light50': ('fullchess.asm', ['-DLIGHT', '-DFIFTY']),
-    'fullchess-light':   ('fullchess.asm', ['-DLIGHT']),
-    'fullchess-cpu':     ('fullchess-cpu.asm', ['-DPLY=1', '-DSPIN']),
-    'fullchess-cpu1':    ('fullchess-cpu.asm', ['-DPLY=1', '-DSTDVAL', '-DSPIN']),
-    'fullchess-cpu2':    ('fullchess-cpu.asm', ['-DPLY=2', '-DSTDVAL', '-DSPIN']),
-    'fullchess-cpu3':    ('fullchess-cpu.asm', ['-DPLY=3', '-DSTDVAL', '-DSPIN']),
-    'fullchess-cpu4':    ('fullchess-cpu.asm', ['-DPLY=4', '-DSTDVAL', '-DSPIN']),   # gönderilmiyor
-    # gönderilmeyen ama kaynakta olan: 75 hamle kuralı
-    'fullchess-75':      ('fullchess.asm', ['-DFIFTY', '-DFLIP', '-DPLIES=150']),
-}
+    'fullchess-lightl':  ('fullchess.asm', ['-DLIGHT', '-DLINE', '-DERASE']),
+    'fullchess-cpu1':    ('fullchess-cpu.asm', ['-DPLY=1', '-DSTDVAL']),
+    'fullchess-cpu2':    ('fullchess-cpu.asm', ['-DPLY=2']),
+    'fullchess-cpu4':    ('fullchess-cpu.asm', ['-DPLY=4']),
+})
 
 
 class Prog:
@@ -50,32 +51,36 @@ class Prog:
         self.fifty = '-DFIFTY' in flags
         self.plies = next((int(f.split('=')[1]) for f in flags if f.startswith('-DPLIES=')), 100)
         self.flip = '-DFLIP' in flags
-        self.stdval = '-DSTDVAL' in flags
+        self.line = '-DLINE' in flags
+        self.codes = '-DCODES' in flags
         s = self.s
         self.main = s['main']
         self.chk = s.get('chk')
         self.halt = self.code.rfind(b'\xeb\xfe') if self.boot else -1
         # yayımlanan ikiliyle aynı mı?
         binp = (f'{ROOT}/{name}.bin' if self.boot else None)
-        if name in ('fullchess-75',):
-            binp = None
         if binp and os.path.exists(binp):
             assert open(binp, 'rb').read()[:len(self.code)] == self.code, 'build differs from shipped .bin'
 
-    # --- tuş -> kare (programın formülü) -------------------------------------------------
-    def sqbyte(self, kf, kr):
-        if self.boot:
-            f = kf[0] & 15
-            return (f - 16 * kr[1] + 0x8F) & 0xFF
-        return ((kf[0] | 0x20) - 16 * (kr[0] | 0x20) + 0x1F) & 0xFF
+    def attempt(self, keys):
+        """(basılacak tuşlar, programın hamle olarak okuduğu 5 karakter)."""
+        keys = [K(k) for k in keys]
+        if not self.line:
+            return keys, keys
+        # satır: Enter yalnız sonda (ortadaki Enter satırı böler; yerine çöp bir tuş), Backspace siler
+        keys = [K('x') if k[0] == 13 and i < len(keys) - 1 else k for i, k in enumerate(keys)]
+        if keys[-1][0] != 13:
+            keys.append(K('\r'))
+        text = []
+        for k in keys[:-1]:
+            if k[0] == 8:
+                text = text[:-1]
+            else:
+                text.append(k)
+        return keys, (text + [K('\r')] * 5)[:5]
 
     def promo_piece(self, k5):
-        if self.boot:
-            sc = k5[1]
-            m = {0x31: chess.KNIGHT, 0x13: chess.ROOK, 0x30: chess.BISHOP}
-            return m.get(sc, chess.QUEEN)
-        c = k5[0] | 0x20
-        return {ord('n'): chess.KNIGHT, ord('r'): chess.ROOK, ord('b'): chess.BISHOP}.get(c, chess.QUEEN)
+        return {ord('N'): chess.KNIGHT, ord('R'): chess.ROOK, ord('B'): chess.BISHOP}.get(k5[0] & 0xDF, chess.QUEEN)
 
 
 def K(c):
@@ -85,10 +90,11 @@ def K(c):
     return (ord(c), run16.scan_code(ord(c)))
 
 
-def sq_of_byte(b):
-    if b & 0x88:
+def square(kf, kr):
+    f, r = chr(kf[0]), chr(kr[0])
+    if f not in 'abcdefghABCDEFGH' or r not in '12345678':
         return None
-    return chess.square(b & 7, 7 - (b >> 4))
+    return chess.parse_square(f.lower() + r)
 
 
 def expected_move(prog, board, keys, frozen):
@@ -96,8 +102,7 @@ def expected_move(prog, board, keys, frozen):
     if frozen:
         return None
     ks = [K(k) for k in keys]
-    f = sq_of_byte(prog.sqbyte(ks[0], ks[1]))
-    t = sq_of_byte(prog.sqbyte(ks[2], ks[3]))
+    f, t = square(ks[0], ks[1]), square(ks[2], ks[3])
     if f is None or t is None:
         return None
     if prog.cpu and board.turn == chess.BLACK:
@@ -116,7 +121,7 @@ def move_keys(m, rng=None, k5='\r'):
     if rng and rng.random() < 0.15:
         ks[0] = ks[0].upper()
     if rng and rng.random() < 0.10:
-        ks[2] = str(ord(ks[2]) - ord('a') + 1)        # dosya yerine rakam: '5' = e
+        ks[2] = str(ord(ks[2]) - ord('a') + 1)        # dosya yerine rakam: kare sayılmamalı
     return ks + [k5]
 
 
@@ -136,7 +141,7 @@ def expected_screen(prog, board):
 def parse_screen(txt):
     lines = [l.strip('\r') for l in txt.split('\n')]
     rows = [l for l in lines if len(l) == 8 and all(c in '.PNBRQKpnbrqk' for c in l)]
-    rest = ''.join(c for c in txt if c in '#=')
+    rest = ''.join(l for l in lines if l not in rows).strip()       # tahtadan başka ne basıldıysa
     return rows[:8], rest
 
 
@@ -145,7 +150,7 @@ class Fail(Exception):
 
 
 class Session:
-    """Bir emülatör çalışması: FEN'den başlar, plan(board) her girişte sıradaki 5 tuşu verir."""
+    """Bir emülatör çalışması: FEN'den başlar, plan(board) her girişte sıradaki denemeyi verir."""
 
     def __init__(self, prog, fen, plan, max_insn=3_000_000_000, last_k5=None):
         self.p, self.plan = prog, plan
@@ -247,9 +252,11 @@ class Session:
         if p.cpu or p.light:
             return None
         if not any(True for _ in board.legal_moves):
+            if p.codes:
+                return ('B#' if board.turn == chess.WHITE else 'W#') if board.is_check() else 'SM'
             return '#' if board.is_check() else '='
         if p.fifty and board.halfmove_clock >= p.plies:
-            return '='
+            return '50' if p.codes else '='
         return None
 
     # --- ana akış ----------------------------------------------------------------------------
@@ -348,7 +355,8 @@ class Session:
             if not more_mains:
                 raise Fail(f'{where}: bilgisayar oynamadı ({"döngü" if self.spin else self.reason})')
             e = self.events[more_mains[0]]
-            want = p.promo_piece(K(self.last_k5)) if self.last_k5 is not None else chess.QUEEN
+            # boot: tahta çizimi terfi bekçisini ezer, bilgisayar hep vezire çıkar; DOS: son 5. tuşun taşı
+            want = p.promo_piece(K(self.last_k5)) if self.last_k5 is not None and not p.boot else chess.QUEEN
             key, _ = self.decode(e[1], e[2] & p.eng.BLACK)
             hit = None
             for m in legal:
@@ -383,10 +391,10 @@ class Session:
             nxt = self.plan(self)
             if nxt is None:
                 return None
-            keys = list(nxt)
+            typed, keys = self.p.attempt(nxt)
             mv = expected_move(self.p, self.board, keys, self.frozen(self.board) or self.ended_human())
             self.pending = (keys, mv, self.cur_snap, len(self.events))
-            self.queue = [K(k) for k in keys]
+            self.queue = typed
             self.stats['attempts'] += 1
             if mv is not None:
                 self.last_k5 = keys[4]

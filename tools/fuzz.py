@@ -3,7 +3,7 @@
 For each game: random legal moves (castling, e.p., every promotion piece), with random
 illegal attempts mixed in. Before every move entry the engine's board (read from emulator
 memory) must equal python-chess's board; illegal attempts must leave it unchanged; at
-mate/stalemate the program must print '#' / '=' and exit.
+mate/stalemate the program must print '#' / '=' (CODES=1: W# B# SM 50) and exit.
 usage: fuzz.py prog.com [games] [seed] [--boot] [--bias]"""
 import sys, os, random
 import chess
@@ -31,7 +31,7 @@ LETTER = {'P': chess.PAWN, 'N': chess.KNIGHT, 'B': chess.BISHOP, 'R': chess.ROOK
 def screen_board(text):
     """Programin bastigi son tam tahta (8 ardisik '.PNBRQKpnbrqk' satiri) -> expected() kodlamasi."""
     import re
-    lines = re.split(r'\r\n|\r|\n', text)
+    lines = re.split(r'\r\n|\n\r+|\r|\n', text)
     for end in range(len(lines), 7, -1):
         grp = lines[end - 8:end]
         if all(re.fullmatch(r'[.PNBRQKpnbrqk]{8}', l) for l in grp):
@@ -56,7 +56,15 @@ QUIET = float(os.environ.get('QUIET', '0'))   # orn. 0.97   # orn. 100: o kadar 
 def game_over(board):
     return board.is_checkmate() or board.is_stalemate() or (FIFTY and board.halfmove_clock >= FIFTY)
 
+LINE = os.environ.get('LINE') == '1'          # -DLINE: hamle Enter'la biter, terfi harfinden sonra da Enter
+CODES = os.environ.get('CODES') == '1'        # -DCODES: W# B# SM 50
+END_CODES = ('W#', 'B#', 'SM', '50') if CODES else ('#', '=')
+
 def end_code(board):
+    if CODES:
+        if board.is_checkmate(): return 'B#' if board.turn == chess.WHITE else 'W#'
+        if board.is_stalemate(): return 'SM'
+        return '50' if FIFTY and board.halfmove_clock >= FIFTY else None
     if board.is_checkmate(): return '#'
     if board.is_stalemate(): return '='
     if FIFTY and board.halfmove_clock >= FIFTY: return '='
@@ -74,7 +82,7 @@ def expected(board):
 
 def keys_for(m):
     s = chess.square_name(m.from_square) + chess.square_name(m.to_square)
-    return s + (PROMO_KEY[m.promotion] if m.promotion else '\r')
+    return s + (PROMO_KEY[m.promotion] + '\r' * LINE if m.promotion else '\r')
 
 def biased_choice(board, rng):
     """Prefer special moves so they get exercised."""
@@ -139,8 +147,10 @@ def check(path, games, seed, boot, bias):
         plan, final, end = make_game(rng, rng.choice([40, 80, 160, 300]), bias)
         keys = ''.join(k for k, _, _ in plan)
         snaps = []
+        starts = {0}; n = 0                      # her girişin ilk tuşunun sırası
+        for k, _, _ in plan: n += len(k); starts.add(n)
         def on_key(uc, idx):
-            if idx % 5 == 0:
+            if idx in starts:
                 snaps.append(engine_board(uc))
         out, reason, mu = run(path, keys, boot, on_key=on_key)
         ok = True
@@ -154,7 +164,7 @@ def check(path, games, seed, boot, bias):
             fin = engine_board(mu)
             if fin != expected(final):
                 print(f'game {g}: final board mismatch; reason={reason}'); ok = False
-            got_end = '#' if out.rstrip().endswith('#') else '=' if out.rstrip().endswith('=') else None
+            got_end = next((e for e in END_CODES if out.rstrip().endswith(e)), None)
             if end and LIGHT:
                 if reason == 'exit' or got_end:
                     print(f'game {g}: light build ended/printed result ({got_end!r}, {reason})'); ok = False
@@ -173,9 +183,9 @@ def check(path, games, seed, boot, bias):
             if b.is_en_passant(m): stats['ep'] += 1
             if m.promotion: stats['promo'] += 1
             b.push(m); stats['moves'] += 1
-        if end == '#': stats['mate'] += 1
-        if end == '=' and final.is_stalemate(): stats['stale'] += 1
-        elif end == '=': stats['fifty'] = stats.get('fifty', 0) + 1
+        if end and final.is_checkmate(): stats['mate'] += 1
+        elif end and final.is_stalemate(): stats['stale'] += 1
+        elif end: stats['fifty'] = stats.get('fifty', 0) + 1
     print(f'{games} games, {fails} failing; ' + ', '.join(f'{k}={v}' for k, v in stats.items()))
     return fails
 

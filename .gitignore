@@ -4,6 +4,7 @@ __pycache__/
 # tools/search altında derlenen arama programları
 tools/search/*
 !tools/search/*.c
+!tools/search/*.cpp
 !tools/search/*.py
 # elle derlemelerin artıkları
 *.lst
@@ -15,3 +16,6 @@ desktop.ini
 # push betikleri
 ilk-push.bat
 push.bat
+# kendimize notlar (yalnız bilgisayarda durur)
+notlar/
+NOTLAR.md

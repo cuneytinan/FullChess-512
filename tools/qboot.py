@@ -26,7 +26,7 @@ def cmd(c):
         s.settimeout(0.2); return s.recv(65536).decode(errors='replace')
     except Exception: return ''
 time.sleep(2.5)                                   # BIOS + acilis
-names = {'\r': 'ret', ' ': 'spc'}
+names = {'\r': 'ret', ' ': 'spc', '\b': 'backspace'}
 for ch in keys:
     cmd('sendkey ' + names.get(ch, ch))
 time.sleep(1.0)

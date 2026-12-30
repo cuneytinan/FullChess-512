@@ -3,7 +3,7 @@
 then UCI attempts checked against python-chess (legal ones are played)."""
 import sys, os, chess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run16/fuzz bu klasorde
-from fuzz import engine_board, expected, PROMO_KEY, LIGHT, light_tail, FIFTY, end_code
+from fuzz import engine_board, expected, PROMO_KEY, LIGHT, light_tail, FIFTY, LINE, END_CODES, end_code
 from run16 import run
 
 CASES = [
@@ -62,20 +62,22 @@ def plan_for(san, attempts):
 
 def keys(m):
     s = chess.square_name(m.from_square) + chess.square_name(m.to_square)
-    return s + (PROMO_KEY[m.promotion] if m.promotion else '\r')
+    return s + (PROMO_KEY[m.promotion] + '\r' * LINE if m.promotion else '\r')
 
 def main(path, boot=False):
     bad = 0
     for name, san, attempts in CASES:
         plan, final, end = plan_for(san, attempts)
         snaps = []
+        starts = {0}; n = 0                      # her girişin ilk tuşunun sırası
+        for k, _, _ in plan: n += len(k); starts.add(n)
         def on_key(uc, idx):
-            if idx % 5 == 0: snaps.append(engine_board(uc))
+            if idx in starts: snaps.append(engine_board(uc))
         out, reason, mu = run(path, ''.join(k for k, _, _ in plan), boot, on_key=on_key)
         ok = all(i < len(snaps) and snaps[i] == exp for i, (_, exp, _) in enumerate(plan))
         ok = ok and engine_board(mu) == expected(final)
-        got = out.rstrip()[-1:] if reason == 'exit' else None
-        if end and LIGHT: ok = ok and reason != 'exit' and not out.rstrip().endswith(('#', '='))
+        got = next((e for e in END_CODES if out.rstrip().endswith(e)), '?') if reason == 'exit' else None
+        if end and LIGHT: ok = ok and reason != 'exit' and not out.rstrip().endswith(END_CODES)
         elif end: ok = ok and got == end
         else: ok = ok and reason != 'exit'
         tail = plan[len(san.split()):]

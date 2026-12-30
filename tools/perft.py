@@ -20,8 +20,7 @@ How it works
 What the source must provide (labels cost no bytes)
   root     entry of the move scan (CH = side to move: 0 White, BLACK Black; CL = 0)
   try.ok   reached when a tried move is legal, with the stack as right after try's pusha
-  pkey     byte holding the code of the last promotion key (scan code in boot builds,
-           lower-case letter in DOS builds)
+  pkey     byte holding the last promotion key (upper-case letter)
   board, ledger, enp, save, inp (and best for the vs-computer source); piece constants
   PAWN ROOK BISHOP KING KNIGHT QUEEN BLACK UNMOVED FRONT, and BPAWN if black pawns carry a mark.
   The 16-wide board page (row 0 = rank 8, 8 frame columns) is assumed.
@@ -49,10 +48,8 @@ POSITIONS = {   # name: (FEN, [perft d1, d2, d3, d4])
 STOP = 0x0600                    # return address of the scan: emulation stops here
 STACK = 0xF000                   # below the typed-move slot at 0xFFFC (two-player source)
 SPAN = 0x180                     # ledger (0x80 bytes) + board page (0x100 bytes)
-PROMO_KEYS = {  # piece -> code in the promotion key slot; boot: BIOS scan code, DOS: letter
-    'boot': {chess.QUEEN: 0x1C, chess.KNIGHT: 0x31, chess.ROOK: 0x13, chess.BISHOP: 0x30},
-    'dos':  {chess.QUEEN: 0x2D, chess.KNIGHT: ord('n'), chess.ROOK: ord('r'), chess.BISHOP: ord('b')},
-}
+PROMO_KEYS = {  # piece -> code in the promotion key slot: the upper-case letter
+    chess.QUEEN: 0x0D, chess.KNIGHT: ord('N'), chess.ROOK: ord('R'), chess.BISHOP: ord('B')}
 
 
 def assemble(src, flags, workdir):
@@ -173,12 +170,10 @@ class Engine:
         """Run the program's scan on a position; return [(child snapshot, from, to)]."""
         mu, s = self.mu, self.s
         mu.mem_write(self.ledger, snap)
-        mu.mem_write(s['pkey'], bytes([PROMO_KEYS[self.mode][promo]]))
+        mu.mem_write(s['pkey'], bytes([PROMO_KEYS[promo]]))
         cl, bp = 0, 0
-        if self.cpu and self.ply >= 3:                   # human mode: children of this level are leaves
-            # 3 plies: levels count 1, 2, 3 (leaf); 4 plies: levels count up to 0x100 (leaf CL = 0)
-            cl = self.ply - 1 if self.ply == 3 else 0xFF
-            bp = s['save'] + (cl - 1) * 0x100 if self.ply == 3 else s['save']   # this level's buffer
+        if self.cpu and self.ply >= 2:                   # human mode: children of this level are leaves
+            bp = s['save']                               # the human's level buffer (the last one before the leaf)
             mu.mem_write(bp, snap[:256])
             mu.mem_write(s['inp'] - s['save'] + bp, b'\0\0\0\0')            # inp: never a real move
             mu.mem_write(s['best'] - s['save'] + bp, b'\x7f\x7f')            # best = +0x7F7F (16 bit): nothing recorded

@@ -2,7 +2,7 @@
 """One command to check every version after a change to the source.
 
     python3 tools/check.py            # quick: about a minute; run it after every edit
-    python3 tools/check.py full       # everything, perft to depth 4: about 25 minutes on 2 cores
+    python3 tools/check.py full       # everything, perft to depth 4: about 40 minutes on 2 cores
     python3 tools/check.py quick --only fullchess,fullchess-light   # some versions only
     python3 tools/check.py --save-sizes                        # accept current sizes as baseline
 
@@ -17,6 +17,7 @@ Steps:
                   the 50-move rule (two-player versions)
        random     random games with illegal attempts mixed in (fuzz.py / botfuzz.py)
        keys       wrong, missing and stray keys; recovery with Enter (inputfuzz.py)
+       keyscan    full only: every two-key input (keyscan.py)
        promotion  every key code as the promotion key (promokeys.py / botpromo.py)
   3. A table of results; exit status 0 only if everything passed.
 Needs: nasm, python3, pip install unicorn chess"""
@@ -112,10 +113,12 @@ def jobs_for(name, src, flags, binp, com, full):
         if '-DFLIP' in flags: env['FLIP'] = '1'
         if '-DFIFTY' in flags: env['FIFTY'] = '100'
         if '-DLIGHT' in flags or cpu: env['LIGHT'] = '1'
+        for f in ('LINE', 'ERASE', 'CODES'):
+            if '-D' + f in flags: env[f] = '1'
         if cpu: env.update({'ALPHA': 'br', 'SPIN': '1', 'BOT': '1'})
         lab = f'{name}.{"bin" if kind == "boot" else "com"}'
         pflags = flags + (['-Dboot'] if kind == 'boot' else [])
-        depth = '4' if full and (not cpu or ply <= 2) else '3'
+        depth = '4' if full else '3'
         out.append((lab, 'perft', [py, t('perft.py'), os.path.join(ROOT, 'src', src), *pflags, '--depth', depth,
                                    '--verify', '2', '--quiet', '--same-as', prog], env))
         n = lambda q, f: str(f if full else q)
@@ -129,8 +132,8 @@ def jobs_for(name, src, flags, binp, com, full):
                 out.append((lab, 'random/mate', [py, t('botfuzz.py'), prog, '20', '219', *boot], {**env, 'MATEPREF': '1'}))
             if ply <= 2 or (full and ply == 3):
                 out.append((lab, 'promotion', [py, t('botpromo.py'), prog, *boot], {**env, **slow}))
-            if ply <= 2:
-                out.append((lab, 'keys', [py, t('inputfuzz.py'), prog, n(3, 12), '31', *boot], env))
+            if ply <= 2 or (full and ply == 3):
+                out.append((lab, 'keys', [py, t('inputfuzz.py'), prog, n(3, 12 if ply <= 2 else 3), '31', *boot], {**env, **slow}))
         else:
             out.append((lab, 'targeted', [py, t('targeted.py'), prog, *boot], env))
             out.append((lab, 'random', [py, t('fuzz.py'), prog, n(4, 40), '213', '--bias', *boot], env))
@@ -138,6 +141,8 @@ def jobs_for(name, src, flags, binp, com, full):
                 out.append((lab, 'random/quiet', [py, t('fuzz.py'), prog, '40', '207', *boot], {**env, 'QUIET': '0.98'}))
             out.append((lab, 'keys', [py, t('inputfuzz.py'), prog, n(4, 20), '29', *boot], env))
             out.append((lab, 'promotion', [py, t('promokeys.py'), prog, *boot], env))
+        if full:
+            out.append((lab, 'keyscan', [py, t('keyscan.py'), prog, *boot, *(['--line'] if '-DLINE' in flags else [])], env))
     return out
 
 

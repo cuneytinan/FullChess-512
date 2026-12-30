@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bot promotion check: position K f7, P g6, B c1 (White) vs K h8, P a2 (Black). White (human) plays
-c1d2 with a chosen 5th key; Black's only legal move is a2-a1=?, and the bot must promote to the piece
-of the human's last 5th key (n -> knight, r -> rook, b -> bishop, anything else -> queen).
+c1d2 with a chosen 5th key; Black's only legal move is a2-a1=?. In the boot sector the bot must always
+promote to a queen; in the DOS versions to the piece of the human's last 5th key (n -> knight,
+r -> rook, b -> bishop, anything else -> queen).
 usage: botpromo.py image [--boot]"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +27,7 @@ def trial(img, key, boot):
         if not st['poked']:
             c = st['c'] = codes_from_start(uc)
             pos = {0x07: c['K'] | BL, 0x15: c['K'], 0x26: c['P'], 0x60: c['bp'], 0x72: c['B']}
-            for base in (BOARD, SAVE + 0x80, 0x600F + 0x80):  # board + backup (ply<3: 0x8000, ply>=3: 0x600F)
+            for base in (BOARD, SAVE + 0x80, 0xF07F + 0x80):  # board + backup (1 ply: 0x8000, else 0xF07F)
                 for r in range(8):
                     uc.mem_write(base + r * 16, bytes(8))
                 for sq, v in pos.items():
@@ -44,6 +45,7 @@ def trial(img, key, boot):
 
 img = sys.argv[1]; boot = '--boot' in sys.argv
 want = {'n': 'N', 'N': 'N', 'r': 'R', 'R': 'R', 'b': 'B', 'B': 'B', '\r': 'Q', 'q': 'Q', 'x': 'Q', '2': 'Q'}
+if boot: want = dict.fromkeys(want, 'Q')
 bad = []
 for k, w in want.items():
     got = trial(img, k, boot)

@@ -2,35 +2,57 @@
 ;   Rules: all piece moves, legality (no move may leave or put your own king in check),
 ;   castling with all its conditions, en passant, promotion to queen/knight/bishop/rook,
 ;   checkmate and stalemate. Own code; credits and the parts that still follow Toledo
-;   Atomchess (board page, setup loop shape, frame newline) are listed in the README.
-;   Promotion: the 5th key of a move picks the piece: N knight, R rook, B bishop (either case),
-;   any other key a queen. Boot sector: by BIOS scan code (the physical key); DOS: by letter.
+;   Atomchess (board page, setup loop shape, frame newline) are listed in docs/comparison.md.
+;   Input: only a-h (either case) and 1-8 can name a square; whatever else is typed, no other key
+;   can stand for one, so a wrong key never plays a move. A move is 5 keys, two squares and Enter;
+;   with -DLINE it is a line that Enter ends. Promotion: the 5th key (-DLINE: the 5th character)
+;   picks the piece: N knight, R rook, B bishop (either case), anything else a queen.
 ;
 ;   nasm -f bin [-Dboot] [options] fullchess.asm -o x.bin     (without -Dboot: DOS .COM)
 ;     -Dboot   : org 0x7C00, BIOS I/O, sets up segments and stack, halts at game end (jmp $),
 ;                padded to 510 bytes + 0x55AA signature (nasm errors out if code exceeds 510)
 ;     -Dbios   : .COM, but I/O through BIOS (int 10h/16h)
 ;     -DLIGHT  : no game-end indicator; at mate/stalemate no input is accepted (game freezes)
-;     -DREDRAW : (only with -DLIGHT) board is redrawn after every input
+;     -DREDRAW : (only with -DLIGHT, without -DLINE) board is redrawn after every input
 ;     -DFIFTY  : automatic draw after 50 moves = 100 plies (-DPLIES=150: 75 moves); with LIGHT no
 ;                '=' is shown: after the 100th ply no move is accepted, as at mate or stalemate
 ;     -DFLIP   : board rotates 180 degrees when Black is to move (input stays absolute)
+;   Extras, each can be left out by dropping its flag (docs/GERI-DONUS.tr.md lists the sizes):
+;     -DLINE   : line editing: type freely until Enter, Backspace takes back one character
+;     -DERASE  : (with -DLINE) the character taken back also disappears from the screen
+;     -DCODES  : the result is W# (White won), B# (Black won), SM (stalemate) or 50 (50-move draw)
+;                instead of # (mate) and = (draw)
 ;   Built versions (build.sh), the smallest and the largest; sizes, boot code / .COM:
-;     fullchess-light (-DLIGHT) 434/425, fullchess (-DFIFTY -DFLIP) 481/465.
-;   The flags also combine otherwise (not built): -DFLIP 466/450, -DLIGHT -DFIFTY 449/434,
-;   -DLIGHT -DFLIP 445/430, -DFIFTY alone 470/454, no flags 455/439, -DLIGHT -DFIFTY -DFLIP 460/445,
-;   -DLIGHT -DREDRAW 434/425.
-;   Piece codes: P1 R2 B3 K4 N5 Q6, colour 0x20, UNMOVED 0x80, black pawn mark 0x08, frame 0xFF.
+;     fullchess-light (-DLIGHT) 443/432, fullchess (-DFIFTY -DFLIP -DLINE -DERASE -DCODES) 510/491;
+;     fullchess without the three extras (-DFIFTY -DFLIP) 490/472. Other combinations build too.
+;   Piece codes: P1 R2 B3 N4 K5 Q6, colour 0x20, UNMOVED 0x80, black pawn mark 0x08, frame 0xFF.
 ;   Techniques: square from keys with aad 0xF0; display splits colour/type with aam 0x20 and
 ;   puts the colour back as the lower-case bit with aad 0x20; one descriptor byte per piece
 ;   (28*directions + distance of its direction list from the descriptor table) split by aam 28;
 ;   target square stepped in DL (DH = board page); pawn moves classified by the direction byte
-;   (odd = diagonal, +-32 = double step); the capture test (and/add/cmp, constants found by an
-;   exhaustive search) gives a captured piece a value with bit 6 set, so one or/and/cmp tells
-;   "empty square and sliding piece" apart (piece bytes never have bit 6).
+;   (odd = diagonal, +-32 = double step); the capture test (and/add/sub and two jumps on the parity
+;   flag, constants and piece codes found by an exhaustive search) gives a captured piece a value
+;   with bit 6 set, so one or/and/cmp tells "empty square and sliding piece" apart (piece bytes
+;   never have bit 6).
 ;   The comments below are in Turkish; docs/DEVLOG.tr.md has the full development record.
 ;   Labels try.ok and pkey are used by tools/perft.py (they cost no bytes).
         cpu 286
+%ifdef REDRAW
+%ifdef LINE
+%error "REDRAW ile LINE birlikte kullanilamaz"
+%endif
+%endif
+%ifdef ERASE
+%ifndef LINE
+%error "ERASE yalniz LINE ile kullanilir"
+%endif
+%define PAIR                    ; iki karakteri birden yazan disp2 gerekiyor
+%endif
+%ifdef CODES
+%ifndef LIGHT
+%define PAIR
+%endif
+%endif
 %ifdef boot
 %define bios
 ORIGIN  equ 0x7c00              ; BIOS, açılış sektörünü 0000:7C00 adresine yükler
@@ -43,11 +65,12 @@ ORIGIN  equ 0x100               ; DOS .COM programları 0x100'den başlar
 ; Bir karedeki bayt: alt 3 bit taşın türü, 0x20 rengi (siyah), 0x80 "hiç oynamadı" işareti.
 ; Kodlar bilerek seçildi: kayan taşların (kale 2, fil 3, vezir 6) 1. biti 1, ötekilerin 0;
 ; piyonun (1) 1. ve 2. bitleri 0. Böylece "kayar mı" ve "piyon mu" soruları tek bir test.
+; At 4, şah 5: alma testi (cap) bu dizilimde 10 bayta iniyor (at 5, şah 4 iken 12 idi).
 PAWN    equ 1
 ROOK    equ 2
 BISHOP  equ 3
-KING    equ 4
-KNIGHT  equ 5
+KNIGHT  equ 4
+KING    equ 5
 QUEEN   equ 6
 FRONT   equ 0xff                ; çerçeve karesi (tahtanın dışı); alt 3 biti 7, ekranda satır sonu
 BLACK   equ 0x20                ; renk biti: ekranda küçük harfe çevirme biti de budur
@@ -75,9 +98,21 @@ PLIES   equ 100                 ; 50 hamle = 100 yarım hamle (75 hamle kuralı 
 %endif
 save    equ 0x8000              ; konum yedeği: her hamle denemesinden sonra buradan geri yüklenir
 inp     equ 0xfffc              ; girilen hamle, yığının en dibinde: [varış][çıkış] (girişte push edilir)
+%ifdef LINE
+BUF     equ 0xc000              ; yazılan satır: sayfa başında (düşük baytı 0) ve açılıştaki doldurmanın
+                                ; içinde; böylece ilk taramada eski bir hamle kalmış olamaz
+pkey    equ BUF+4               ; satırın 5. karakteri: terfi harfi ya da Enter
+%else
 pkey    equ ptab+4              ; son terfi tuşunun saklandığı bayt (test araçları için ad; bayt tutmaz)
+%endif
 %define LO(x) (((x)-start) & 255)
 %define TP   ((((desc)-start)+ORIGIN)>>8)        ; taş tanımları ve yön listelerinin sayfası
+
+%ifdef PAIR
+%ifdef bios
+%define PAIRB                   ; disp2 var: satır sonu da onunla daha kısa
+%endif
+%endif
 
 %macro putc 0                   ; AL'deki karakteri ekrana yaz
 %ifdef bios
@@ -87,15 +122,26 @@ pkey    equ ptab+4              ; son terfi tuşunun saklandığı bayt (test ar
 %endif
 %endmacro
 
+%macro putc2 0                  ; AL'yi, sonra AH'yi ekrana yaz (yalnız PAIR varken)
+%ifdef bios
+        call disp2
+%else
+        int 0x29
+        xchg al,ah
+        int 0x29
+%endif
+%endmacro
+
 start:
 %ifdef boot
         ; Terfi tablosu açılış kodunun kendi baytlarında duruyor (bu kod yalnız bir kez çalışır):
-        ; B9 [13 30 FC 31 C0] -> ptab = start+1. Baytlar R, B tuşlarının tarama kodları, FC (şahın
-        ; yeri; hiçbir tuşun tarama kodu olamaz), N tuşunun tarama kodu ve bekçi C0 (açılıştan
-        ; sonra her tuşla ezilir). LO(ptab) = 1 olduğu için arama bitince DI'nin alt baytı
-        ; doğrudan taşın kodudur: 2 kale, 3 fil, 5 at, 6 vezir.
-        mov cx,0x3013           ; aynı zamanda doldurma sayısı: 0x7E80..0xAE92
-        cld
+        ; B9 [52 42 4E FC 31] -> ptab = start+1. Baytlar 'R', 'B', 'N', FC (şahın yeri: 5. biti 1,
+        ; büyük harfe çevrilmiş hiçbir tuş ona eşit olamaz) ve bekçi 31 (açılıştan sonra her tuşla
+        ; ezilir). LO(ptab) = 1 olduğu için arama bitince DI'nin alt baytı doğrudan taşın kodudur:
+        ; 2 kale, 3 fil, 4 at, 6 vezir.
+        mov cx,0x4252           ; 'R', 'B'; aynı zamanda doldurma sayısı: 0x7E80..0xC0D1
+        dec si                  ; 4E = 'N' (SI'nin değeri önemsiz)
+        cld                     ; FC: tablonun dolgu baytı (dize komutları ileri yönde)
         xor ax,ax               ; BIOS, DS/ES/SS/SP için bir şey garanti etmez: hepsini kur
         mov ds,ax
         mov es,ax
@@ -104,7 +150,11 @@ start:
         mov di,ledger
 %else
         mov di,ledger
+%ifdef LINE
+        mov ch,0x42             ; CX >= 0x4200: defter, tahta sayfası ve satır tamponu
+%else
         mov ch,2                ; CX >= 0x200: defter ve tahta sayfası (0x180 bayt) için yeter
+%endif
 %endif
         ; Doldurma: adresin 3. ya da 7. biti 1 ise çerçeve (0xFF), değilse boş kare (0).
 fill:   mov ax,di
@@ -152,12 +202,18 @@ try:    pusha
         ; Terfi: son tuşun kodu ptab'da aranır; bulunamazsa sondaki bekçiye (kendisine) çarpar.
         push di
         mov di,ptab
-        mov al,[di+4]           ; bekçi = 5. tuşun kodu
+%ifdef LINE
+        mov al,[pkey]
+        and al,0xdf             ; büyük harfe çevir
+        mov [di+4],al           ; bekçi = 5. karakter
+%else
+        mov al,[di+4]           ; bekçi = 5. tuş (büyük harf)
+%endif
 .p:     scasb
         jne .p
         xchg ax,di              ; AL = eşleşmenin bir sonrasının alt baytı = taş kodu
 %ifndef boot
-        sub al,LO(ptab-1)       ; DOS'ta tablo başka yerde: koda çevir (2 kale, 3 fil, 5 at, 6 vezir)
+        sub al,LO(ptab-1)       ; DOS'ta tablo başka yerde: koda çevir (2 kale, 3 fil, 4 at, 6 vezir)
 %endif
         pop di
         or al,ch                ; rengi ekle
@@ -189,13 +245,29 @@ try:    pusha
 %ifndef LIGHT
         inc word [si+4]         ; çerçevedeki BP: yasal hamle sayacı (popa ile geri gelmesin diye)
 %endif
+%ifdef LINE
+        ; Girilen hamle bu mu? Yazı kareye çevrilmez: denenen hamlenin kareleri yazıyla karşılaştırılır.
+        ; Böylece a1-h8 dışındaki hiçbir yazı bir hamleye eşit çıkamaz, ayrıca denetim gerekmez.
+        mov di,BUF+2            ; önce varış (çerçevede [si]), sonra çıkış ([si+2], yazıda BUF)
+.c:     lodsw
+        xor al,0x70
+        aam 16                  ; AH = yatay (0..7), AL = sütun (0..7)
+        sub ax,[di]             ; yazı doğruysa -0x3141 ('1','A') ya da -0x3161 ('1','a')
+        or al,0x20              ; ikisi yalnız 5. bitte ayrılır: büyük/küçük harf fark etmez
+        xor ax,-0x3141          ; CF = 0 olur: eşit değilse try.u'ya "geçerli" olarak gidilir
+        jnz .u
+        dec di
+        dec di
+        jpe .c                  ; BUF'un düşük baytı 0 (çift eşlik): bir tur daha; FE (tek): bitti
+%else
         mov di,inp
         cmpsw                   ; girilen hamle bu mu?
         jne .m
         cmpsw
         jne .m
+%endif
         ; Eşleşti: hamle tahtada kalır ve main'e düşülür. CH artık rakip (sıra ona geçti),
-        ; CL = 1; aşağıdaki yedek döngüsü onu yine 0'a getirir. Yığını girişteki xor sp,sp toplar.
+        ; CL = 1; aşağıdaki yedek döngüsü onu yine 0'a getirir. Yığını xor sp,sp toplar.
 main:
 %ifdef FLIP
         mov al,ch               ; sıra siyahtaysa (CH = 0x20) tahta 180 derece döner
@@ -220,9 +292,14 @@ main:
         aad 0x20                ; AL += 0x20 * AH: siyah küçük harf olur; çerçevede işaret biti 1
         jns .c
         add di,byte 7           ; çerçeve: satırın kalan 7 çerçeve karesini atla, satır sonu bas
+%ifdef PAIRB
+        mov ax,0x0d0a
+        putc2                   ; LF, CR; AL = CR kalır, .c onu bir kez daha basar (zararsız)
+%else
         mov al,0x0d
         putc
         mov al,0x0a
+%endif
 .c:     putc
         inc di
         jns .l                  ; DI 0x8000'e ulaşınca işaret biti 1 olur: tahta bitti
@@ -232,44 +309,68 @@ main:
         inc cl                  ; CL 0 ya da 1'den (eşleşme çıkışı) yine 0'a: CH korunur
         jnz .b
 %ifndef REDRAW
-chk:    call root               ; bütün hamleleri dene; girilen hamle oynanırsa try main'e düşer
+chk:
+%ifdef LINE
+        xor sp,sp               ; yığını boşalt (oynanan hamlenin çerçeveleri artık gereksiz)
+%endif
+        call root               ; bütün hamleleri dene; girilen hamle oynanırsa try main'e düşer
 %endif
 %ifndef LIGHT
         dec bp                  ; yasal hamle sayısı 0 idiyse -1 olur
         js over                 ; hiç yasal hamle yok: mat ya da pat
 %ifdef FIFTY
+%ifdef CODES
+        mov ax,'50'
+%endif
         cmp byte [si+hm-ledger],(FRONT+PLIES)&255  ; SI = save (tarama bitti): sayacın yedeği
-        je over.d               ; eşitlikte CF = 0 -> '=' (mat yukarıda önce soruldu)
+        je over.p               ; 50 hamle doldu (mat yukarıda önce soruldu)
 %endif
 %endif                          ; LIGHT: sayaç yok; hamle kalmadıysa hiçbir giriş kabul edilmez
-        ; Giriş: her deneme tam 5 tuş. İki kare yığının dibine itilir (inp), 5. tuş terfi içindir.
+%ifdef LINE
+        ; Satır düzenleme (LINE): tuşlar Enter'a kadar tamponda birikir, Backspace son karakteri siler.
+        ; BL tek başına artıp azaldığı için tampon kendi sayfasında döner: hiçbir tuş dizisi dışına taşamaz.
+satir:  mov bx,BUF+0xff         ; BL = FF: ilk inc onu 0 yapar
+.i:     inc bl
+.l:
+%ifdef bios
+        mov ah,0
+        int 0x16
+        call display            ; oku ve yankıla
+%else
+        mov ah,1
+        int 0x21
+%endif
+        mov [bx],al
+        cmp al,0x0d
+        je chk                  ; Enter: satırı dene
+        cmp al,8
+        jne .i
+%ifdef ERASE
+        mov ax,0x0820           ; Backspace yankılanınca imleç geri geldi: boşluk bas, yine geri al
+        putc2
+%endif
+        dec bl
+        jns .l
+        jmp short .i            ; satır başıydı: silinecek bir şey yok, BL yine 0
+%else
+        ; Giriş: her deneme 5 tuş. İki kare yığının dibine itilir (inp), 5. tuş terfi içindir.
         xor sp,sp               ; yığını boşalt: inp = FFFC varış, FFFE çıkış
         call key2
         push ax                 ; çıkış karesi
         call key2
         push ax                 ; varış karesi
-        call key                ; 5. tuş (ekrana yazılır): kodu terfi bekçisine kaydedilir
+        call key                ; 5. tuş (ekrana yazılır): terfi bekçisine kaydedilir
 %ifdef REDRAW
         call root               ; LIGHT+REDRAW: oynansın ya da reddedilsin, tahta yeniden çizilir
         jmp main
 %else
         jmp chk
 %endif
-%ifndef LIGHT
-over:   call rply               ; sırası gelen tarafın şahı şu an tehdit altında mı? (CF = 1: mat)
-.d:     salc                    ; AL = CF ? 0xFF : 0
-        and al,'#'-'='
-        add al,'='              ; mat '#', pat ya da 50 hamle '='
-        putc
-%ifdef boot
-        jmp $                   ; dönülecek işletim sistemi yok: burada dur
-%else
-        int 0x20                ; DOS'a dön (yığın derin olabilir: ret kullanılamaz)
 %endif
-%endif
-
         ; try'ın devamı: konumu yedekten geri yükle, sonra rok fırsatına bak.
+%ifndef LINE
 try.m:  clc                     ; geçerli ama girilen hamle değil
+%endif
 try.u:  mov si,save
         mov di,ledger
         mov cx,125
@@ -305,15 +406,35 @@ try.w:  add bl,ah               ; aynı yönde yürü (sayfa içinde, üreteçte
         mov [di],al             ; kaleyi şahın geçtiği kareye koy
 try.no: popa
 try.r:  ret
+%ifndef LIGHT
+over:   call rply               ; sırası gelen tarafın şahı tehdit altında mı? (CF = 1: mat)
+%ifdef CODES
+        mov ax,'SM'             ; pat
+        jnc .p
+        mov ax,'B#'             ; siyah kazandı (rply sonrası CH = kazanan taraf, CL = 1)
+        loop .p
+        mov al,'W'              ; CX 0 oldu (CH = 0): beyaz kazandı
+.p:     putc2
+%else
+.p:     salc                    ; AL = CF ? 0xFF : 0
+        and al,'#'-'='
+        add al,'='              ; mat '#', pat ya da 50 hamle '='
+        putc
+%endif
+%ifdef boot
+        jmp $                   ; dönülecek işletim sistemi yok: burada dur
+%else
+        int 0x20                ; DOS'a dön (yığın derin olabilir: ret kullanılamaz)
+%endif
+%endif
 
-chars:  db '.PRBKNQ'            ; türden harf; [7] bir sonraki bayttır (boot: initial[0] = 0x82,
-                                ; DOS: 'r'), çerçevede +0x60 ile işaret biti 1 olur
+chars:  db '.PRBNKQ'            ; türden harf; [7] bir sonraki bayttır (boot: initial[0] = 0x82,
+                                ; DOS: 'R'), çerçevede +0x60 ile işaret biti 1 olur
 %ifdef boot
 ptab    equ start+1             ; terfi tablosu açılış kodunda (yukarıya bakın)
-%elifdef bios
-ptab:   db 0x13,0x30,0xff,0x31  ; terfi, tarama kodları: R kale, B fil, (şahın yeri), N at
 %else
-ptab:   db 'r','b',0,'n'        ; terfi, harfler tür-2 sırasıyla (0: şahın yeri, hiçbir tuş|0x20 değildir)
+ptab:   db 'R','B','N',' '      ; terfi, harfler tür-2 sırasıyla (boşluk: şahın yeri; 5. biti 1 olduğu için
+                                ; büyük harfe çevrilmiş hiçbir tuş ona eşit olamaz)
 %endif
 initial:                        ; (DOS: initial[0] = ptab+4, bekçinin yeri; kurulumdan sonra okunmaz)
         db ROOK|UNMOVED,KNIGHT,BISHOP,QUEEN,KING|UNMOVED,BISHOP,KNIGHT,ROOK|UNMOVED
@@ -322,7 +443,7 @@ initial:                        ; (DOS: initial[0] = ptab+4, bekçinin yeri; kur
 %endif
         ; Taş tanımı: 28 * yön sayısı + yön listesinin desc'ten uzaklığı (< 28).
         ; aam 28 ikisini tek komutta ayırır: AH = yön sayısı, AL = uzaklık.
-desc:   db 28*4+pawnw-desc, 28*4+rookd-desc, 28*4+bishd-desc, 28*8+rookd-desc, 28*8+disp-desc, 28*8+rookd-desc
+desc:   db 28*4+pawnw-desc, 28*4+rookd-desc, 28*4+bishd-desc, 28*8+disp-desc, 28*8+rookd-desc, 28*8+rookd-desc
         db 0,0                  ; 6, 7: bu kodlar tahtada yok
         db 28*4+pawnb-desc      ; 8: siyah piyon (PAWN|BPAWN)
 rookd:  db 1,-1,16,-16          ; şah ve vezir: rookd + bishd, 8 yön art arda
@@ -344,14 +465,13 @@ root:
         xor bp,bp               ; yasal hamle sayacı
 %endif
 play:   mov si,board
-        mov bh,TP
 sq:     mov al,[si]
         and al,0x7f             ; UNMOVED'u at
         xor al,ch               ; kendi taşımızda renk biti 0 olur
         dec ax
         cmp al,BPAWN+1
-        jnc nsq                 ; kendi taşımız değil (kendi taşları: 0-5 P K F Ş A V, 8 siyah piyon)
-        mov bl,LO(desc)
+        jnc nsq                 ; kendi taşımız değil (kendi taşları: 0-5 P K F A Ş V, 8 siyah piyon)
+        mov bx,desc
         xlatb                   ; AL = taşın tanımı
         aam 28                  ; AH = yön sayısı (4 ya da 8), AL = listenin desc'ten uzaklığı
         add bl,al               ; BX = yön listesi
@@ -377,18 +497,19 @@ pawn:   test byte [bx],1        ; piyon: yön tek sayıysa çapraz
         jz move                 ; boş kareye hamle
         ; Hedefte bir şey var: rakip taşı mı, kendi taşımız mı, çerçeve mi, rakip şahı mı?
 cap:    xor al,ch               ; rakip taşında renk biti 1 kalır, kendi taşımızda 0 olur
-        and al,0x2b             ; UNMOVED ve 2. bit gider: rakip 0x20..0x29, kendi 0..9, çerçeve 0x2B ya da 0x0B
-        add al,0x55             ; rakip: şah 0x75, öbürleri 0x76..0x7E; kendi 0x55..0x5E; çerçeve 0x80 ya da 0x60
-        cmp al,0x60
-        jle next                ; kendi taşı ya da çerçeve (işaretli <= 0x60): bu yön bitti
-        cmp al,0x76
-        jc nsq.r                ; rakip şahı alınabiliyor: CF = 1, ZF = 0 (önceki hamle geçersiz)
-                                ; alınan taş: AL = 0x76..0x7E (6. bit 1, bkz. cont)
+        ; Dört sınıfı eşlik (parite) bayrağı ayırıyor; sabitler ve taş kodları birlikte arandı
+        ; (tools/search/capval.cpp).
+        and al,0x65             ; rakip 21 (P F) 20 (K) 24 (A V) 25 (Ş); kendi 01 00 04 05; çerçeve 65 ya da 45
+        add al,0xdd             ; rakip FE FD 01 02; kendi DE DD E1 E2; çerçeve 42 ya da 22
+        jpe next                ; kendi taşı ya da çerçeve (1 bitlerinin sayısı çift): bu yön bitti
+        sub al,0x16             ; rakip E8 E7 EB, şah EC (tek işlemde CF = 1, ZF = 0)
+        jpo nsq.r               ; rakip şahı alınabiliyor (önceki hamle geçersiz)
+                                ; alınan taş: AL = E7, E8 ya da EB (6. bit 1, bkz. cont)
 move:   test cl,cl
         jnz cont                ; cevap katmanı: hamle oynanmaz, yalnız şah alma aranır
         call try
         je step                 ; rok hazırlandı: şahın ikinci adımı (geçersizde ZF = 0)
-cont:   or al,[si]              ; boş hedefte AL = 0: AL = taş; almada AL = 0x76..0x7E | taş (6. bit 1;
+cont:   or al,[si]              ; boş hedefte AL = 0: AL = taş; almada AL = 0xE7..0xEB | taş (6. bit 1;
         and al,0x42             ; taş baytında 6. bit hiç yok): yalnız boş hedefte ve kayan taşta
         cmp al,2                ; (kale 2, fil 3, vezir 6: 1. bit 1) sonuç 2: aynı yönde devam
         je step
@@ -399,13 +520,35 @@ nsq:    inc si                  ; sıradaki kare
         jns sq                  ; 0x8000'de dur
 .r:     ret                     ; son hücre çerçeve: CF = 0
 
+%ifdef bios
+%ifdef PAIR
+disp2:  call display            ; AL'yi, sonra AH'yi yaz (ikincisi aşağı düşerek)
+        xchg al,ah
+%ifndef LINE
+        jmp short display
+%endif
+%endif
+%endif
+%ifdef LINE
+%ifdef bios
+display:                        ; AL'yi yaz; bütün yazmaçlar korunur
+        pusha
+        mov bh,0
+        mov ah,0x0e
+        int 0x10
+        popa
+        ret
+%endif
+%else
         ; key2: iki tuş okur ve kareye çevirir (AX). key: bir tuş okur, ekrana yazar.
         ; key2 önce key'i çağırır (dosya harfi), sonra aşağı düşerek ikinci tuşu (yatay) okur.
+        ; Her tuş sayılır ve yazılır, ama harf a-h, rakam 1-8 değilse sonuç bir çerçeve karesidir:
+        ; hiçbir hamle oradan başlamaz, oraya gitmez, yani hiçbir hamleyle eşleşmez.
 key2:   call key
 key:
 %ifdef bios
         mov ah,0
-        int 0x16                ; AL = karakter, AH = tarama kodu
+        int 0x16                ; AL = karakter
 display:                        ; (tahta çizimi de buradan girer: karakteri yazar)
         pusha
         mov bh,0
@@ -416,23 +559,18 @@ display:                        ; (tahta çizimi de buradan girer: karakteri yaz
         mov ah,1
         int 0x21                ; oku ve ekrana yaz
 %endif
-%ifdef bios
-        mov [ptab+4],ah         ; terfi için: tuşun tarama kodu bekçinin yerine (harf büyüklüğü fark etmez)
-        and al,0x0f             ; harf -> 1..8 (büyük ve küçük harf aynı)
-        xchg al,bl              ; AL = bir önceki tuş (dosya), BL = bu tuş
-        aad 0xf0                ; AL = dosya - 16 * AH; AH rakamın tarama kodu = yatay + 1 (1: 02 .. 8: 09)
-        add ax,0x7e8f           ; a1: 1 - 16*2 + 0x8f = 0x170 -> AX = 0x7f70 (satır 7, sütun 0).
-                                ; Geçerli her tuşta toplama taşar (AH = tahta sayfası 0x7f);
-                                ; taşmayan çöp tuş 0x7e sayfasına düşer, hiçbir hamleyle eşleşmez
-%else
-        or al,0x20              ; DOS: küçük harf (rakamlar değişmez)
-        mov ah,al
-        xchg al,[ptab+4]        ; AL = bir önceki tuş; bekçi = bu tuş (terfi için)
-        aad 0xf0                ; AL = harf - 16 * rakam
-        add al,0x1f             ; 'a' - 16*'1' + 0x1f = 0x70 = a1
+        mov ah,al               ; AH = bu tuş (yatay)
+        and al,0xdf             ; büyük harfe çevir
+        xchg al,[pkey]          ; AL = bir önceki tuş (dosya); bekçi = bu tuş (terfi için)
+        sub ax,0x3141           ; AH = tuş - '1', AL = tuş - 'A': ikisi de 0..7 olmalı
+        test ax,0xf8f8
+        jz .ok
+        mov al,8                ; sütun 8: çerçeve
+.ok:    aad 0xf0                ; AL = sütun - 16 * yatay
+        add al,0x70             ; satır = 7 - yatay
         mov ah,board>>8
+        ret                     ; AX = kare (BX, DI ve BP'ye dokunulmaz)
 %endif
-        ret                     ; AX = kare (DI'ye dokunulmaz)
 %ifdef boot
         times 510-($-$$) db 0   ; kod 510 baytı aşarsa nasm burada hata verir
         dw 0xaa55               ; açılış imzası

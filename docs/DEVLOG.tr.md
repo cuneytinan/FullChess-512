@@ -15,6 +15,116 @@
 > | `bot_light_ply2`, `_ply2or`, `_ply3`, `_ply3or`, `_ply4`, `_ply4or` | `bin/extras/cpu2`, `cpu2or`, `cpu3`, `cpu3or`, `cpu4`, `cpu4or` |
 > | `botfuzz.py` çıktısı `bot-spin-sonu` | `bot-spun` |
 >
+> README 30.12.2026'da kısaltıldı. Bu kayıtta adı geçen eski bölümleri: "How to play", "Limitations" →
+> `docs/how-to-play.md`; "Building", "Testing" → `docs/building.md`; "How it works" → `docs/how-it-works.md`; "Why full",
+> "Shorter tricks we leave out", "Credits" → `docs/comparison.md`.
+>
+> **Yanlış girdi koruması dört sürümde; `fullchess`'te satır düzenleme ve bitiş kodları; taş kodlarıyla birlikte
+> aranan alma testi; seviye BP'de (30.12.2026).** Yalın hâle dönüş: `docs/GERI-DONUS.tr.md`.
+>
+> **Sorun.** Bozulma yoktu (çökme, bozuk tahta, yasa dışı hamle yok) ama bazı anlamsız tuşlar gerçek kare
+> sayılıyordu: boot'ta dosya harfinin yalnız alt 4 bitine bakılıyor (q = a), kare hesabı da 256'da sarıyordu
+> (boot ve DOS: q3 = a2, er = e2). Eski `fullchess.bin`'de iki tuşluk 65.536 girdinin 1.264'ü a2..h2'den
+> birinin yerine geçiyordu. Bölüm 1.2'deki "`5254` ve `ebe4` artık e2e4 değil" sözü boot için yanlıştı. Ayrıca
+> yazım rahatsızdı: Backspace de tuş sayılıyor, bir tuş fazla ya da eksik basınca 5'li sayım kayıyordu.
+>
+> | Sürüm | Önceki hâl | Korumasız (yalnız kısaltma) | Yalnız koruma | Yayımlanan |
+> |---|---|---|---|---|
+> | `fullchess-light` | 434 / 425 | 431 / 422 | 443 / 432 | **443 / 432** |
+> | `fullchess` | 481 / 465 | 478 / 462 | 490 / 472 | **510 / 491** |
+> | `fullchess-cpu` | 456 / 439 | 449 / 434 | 461 / 444 | **461 / 444** |
+> | `fullchess-cpu3` | 502 / 487 | 496 / 481 | 508 / 491 | **508 / 491** |
+>
+> **1. Koruma (dört sürümde, anahtarsız, +12 bayt).** `key2`'de iki tuş birlikte denetlenir:
+> `sub ax,0x3141; test ax,0xf8f8; jz .ok; mov al,8; .ok:`, sonra eski kare hesabı
+> (`aad 0xF0; add al,0x70; mov ah,7F`). Yanlış çift 8. sütuna, yani
+> çerçeveye düşer: hiçbir hamle oradan başlamaz, oraya gitmez. Tuş yine sayılır ve yazılır. İlk denemede yanlış
+> çiftte yalnız `ret` vardı (2 bayt kısa); AX'te kalan 0x7Fxx olabiliyor, ikinci tuş 0xB0 (Alt+176) iken 64 çift
+> kare sayılıyordu. `aad 16; xor ax,board+0x70` 1 bayt daha kısaydı; `sub ax`'tan sonra
+> ChessLin'in `sub ax,3161h; aad 16` dizisine dönüştüğü için geri alındı, README'deki tabloya eklendi.
+> Bu bakışta BootChess'in (2015) de `aad -10h; add al,80h` kullandığı görüldü; bizimki bağımsız bulunmuştu, README'nin
+> Credits bölümüne eklendi. ChessLin, BootChess ve Atomchess kaynaklarıyla en az 4 komutluk ortak dizi yok.
+>
+> **2. Satır düzenleme (`-DLINE`, yalnız `fullchess`).** Tuşlar Enter'a kadar 0xC000 sayfasında birikir. İndis
+> yalnız BL olduğu için hiçbir tuş sayısı sayfadan çıkamaz (20.000 basılı tuşla sınandı). `mov bx,BUF+0xff` ile
+> başlanır, `inc bl` 0 yapar; Backspace'te `dec bl; jns .l; jmp short .i`: satır başındaysa BL yine 0 olur.
+>
+> Yazı kareye çevrilmez. `try.ok`'ta denenen yasal hamle yazıyla karşılaştırılır: `lodsw; xor al,0x70; aam 16;
+> sub ax,[di]; or al,0x20; xor ax,-0x3141`. Yazı doğruysa fark −0x3141 (büyük harf) ya da −0x3161 (küçük harf)
+> olur, ikisi yalnız 5. bitte ayrılır. 16 bitlik tam eşitlik arandığı için ayrıca denetim gerekmez. Son işlem
+> `cmp` değil `xor`: CF = 0 kalır, `try.m`'deki `clc` düşer. İki turun dönüşü `dec di; dec di; jpe`: tamponun
+> düşük baytı 0 (eşlik çift), sonra FE (tek). İlk tasarım yazıyı kareye çevirip yığına itiyordu: 510 bayt, silinen
+> harf ekranda kalıyordu; şimdi aynısı 490.
+>
+> Tampon açılıştaki doldurmanın içinde (boot'ta CX zaten 0x4252; DOS'ta `mov ch,0x42`): bir önceki oyundan kalan
+> yazı ilk taramada oynanamaz. Oynanan hamlenin yazısı tamponda kalır ama çıkış karesi boşaldığı için rakibin hiçbir
+> hamlesine eşit olamaz.
+>
+> **3. Silinen harf ekrandan da kalkar (`-DERASE`).** BIOS ve DOS Backspace'te yalnız imleci geri alır; harfin
+> üstüne boşluk yazıp yine geri gitmek gerekir (`mov ax,0x0820`, `disp2`).
+>
+> **4. Bitiş kodları (`-DCODES`).** `W#` beyaz kazandı, `B#` siyah kazandı, `SM` pat, `50` 50 hamle. `rply`'den
+> sonra CH kazanan taraf, CL = 1: `mov ax,'B#'; loop .p; mov al,'W'` (CH = 0 ise CX 0 olur, `loop` düşer). '50'
+> sayaç testinden önce yüklenir, `mov` bayrakları bozmaz. Eşik ve mat aynı hamlede gelirse mat yazılır.
+>
+> `disp2` (AL'yi sonra AH'yi yazar, 5 bayt) 3 ve 4 tarafından paylaşılır, satır sonunu da 1 bayt kısaltır: LF, CR,
+> CR basılır (fazla CR zararsız). Giriş bloğu `chk`'ın hemen ardında, `over` en sonda: `jc .u` tam 127 bayt uzakta.
+>
+> | `fullchess` birleşimi | Boot / .COM |
+> |---|---|
+> | `-DLINE -DERASE -DCODES` | **510 / 491** |
+> | `-DLINE -DCODES` | 504 / 482 |
+> | `-DLINE -DERASE` | 500 / 477 |
+> | `-DLINE` | 490 / 468 |
+> | `-DCODES` | 506 / 486 |
+> | (hiçbiri) | 490 / 472 |
+>
+> **Denenip alınmayanlar:** yanlış tuşu hiç saymamak ve yazmamak (süzgeç, korumasız hâle +14: 445 / 492 / 463 /
+> 510; kaymayı çözer ama yazılan harf geri alınamaz); Backspace'in bütün hamleyi silmesi (+24: 455 / 502 / 473,
+> cpu3'e sığmaz); reddedilen satırdan sonra alt satıra geçmek (+5: ekran kayıyor, tahtanın 8. yatayı üstten
+> çıkıyor).
+>
+> **Terfi tuşu artık boot'ta da harf** (tarama kodu değil): boot ve DOS aynı davranır. Tek fark Ctrl+B gibi
+> tuşlarda: artık vezir. Tablo yine açılış kodunun baytlarında, bu kez harflerle: 'R' = 52, 'B' = 42
+> `mov cx,0x4252`'nin sayısı, 'N' = 4E = `dec si` komutu, FC = `cld` dolgu. Önceki tuş ayrı yazmaçta değil
+> bekçinin yerinde durur (`xchg al,[pkey]`; DOS sürümü zaten böyleydi). Yan etki: bilgisayar sürümlerinin
+> boot'unda tahta çizimi de `display`'den geçtiği için bekçi satır sonu karakteriyle ezilir ve bilgisayar hep
+> **vezire** terfi eder. DOS'ta eskisi gibi insanın son 5. tuşunun taşına.
+>
+> | Teknik | Kazanç (boot) | Nerede |
+> |---|---|---|
+> | Alma testi ve taş kodları birlikte arandı (`tools/search/capval.cpp`; 6 kod serbest). İki kişilik: P1 R2 B3 **N4 K5** Q6 ile iki sıçrama eşlik bayrağından: `and al,65; add al,DD; jpe next; sub al,16; jpo nsq.r` (12 → 10 bayt) | −2 | iki kişilik |
+> | `sq`'da `mov bx,desc` (`play`'deki `mov bh,TP` + `mov bl,LO(desc)` yerine) | −1 | dört sürüm |
+> | Bilgisayar sürümlerinde tek alfabe: K1 B2 R3 P4 N5 Q6. 1 derinlikte sıralı alma testi 12 bayt ama 6. bit ortak: `cont` 10 → 8 | −2 | cpu |
+> | 1 derinlikte girilen kareler `mov sp,inp+4` ile inp'e push edilir; `main`'deki `xor sp,sp` ve iki `mov [inp],ax` yok. inp yedeğin ikinci kopyasına taşındı (save+0x1F8): yığın için 250 bayt var, SeaBIOS'ta en çok 78 kullanıldı | −3 | cpu |
+> | Harf tablosu (`dec si`) ve önceki tuşun bekçide durması | −1 | cpu |
+> | 2+ derinlikte alma testi ve değer: `shl al,1; add al,54; jno next; cmp al,97; jc nsq.r; sbb al,0B; aaa` (20 → 13 bayt). Değerler P1 A3 F3 K5 **V11** (9 idi) | −7 | cpu3 |
+> | Tanım tablosunda siyah piyon 12. girişte; aradaki boşluğa beyaz piyonun yön listesi kondu (`add bl,al`, listeler desc'ten sonra) | −1 | bilgisayar sürümleri |
+> | Beyaz piyonun kodu 1 değil: `inc byte` yerine `mov byte` | +1 | bilgisayar sürümleri |
+> | 2+ derinlikte `main`'deki `xor sp,sp` gereksiz (yığını insanın girişi kuruyor) | −2 | cpu3 |
+> | 2+ derinlikte seviye CL'de değil BP'de: tampon adresi 0x8000'den büyük, her seviyede sabit eklenir, 0x10000 aşılınca BP pozitif = yaprak. En büyük alma `cmp bp,ax; jnc` (işaretsiz) adresi kendiliğinden korur | +2 (3 derinlik), −6 (4 derinlik) | 2+ derinlik |
+> | Donma düzeltmesi (aşağıda) | +2 | 2+ derinlik |
+>
+> Bu düzenle **2, 3 ve 4 derinlik aynı boyda** (508, `-DOR2` ile 502). İnsanın
+> hamlesi artık 3 derinlikte de yalnız yasallık derinliğinde denenir (hızlı).
+>
+> **Bulunan hata (4 derinlik, hiç yayımlanmadı): bilgisayar donuyordu.** "Rakibin yasal cevabı yok" değeri
+> best'in başlangıç değeriyle (−10281) aynı olduğu için, her hamlesinden sonra rakibin mat ya da pat edebildiği
+> konumda kökte hiçbir puan başlangıcı geçemiyor, hamle seçilemiyordu. Eski kodda gösterildi:
+> `2Q2knr/2p1ppbp/2p3p1/P3P3/8/2Pq2P1/P4P1P/1RB1K2R b` (tek yasal hamle, oynanmadı). Benzetimde oyunların %4'ü.
+> Düzeltme (+2 bayt): seviye sonucu best'in alt baytından işaretli okunur (çerçeve 0xC7: −57).
+>
+> **Davranış.** `fullchess-cpu` eski sürümle aynı oyunu oynuyor (aynı tohumlu 20 oyun, 1.366 hamle aynı).
+> `fullchess-cpu3` 862 hamlenin 860'ında aynı; fark vezirin 9 yerine 11 sayılmasından. Özgünlük: Atomchess'in
+> bütün derlemeleriyle en az 4 komutluk ortak dizi yine yok (0 / 0), en uzun ortak ham dizi 5 bayt.
+>
+> **Testler.** Yeni `tools/keyscan.py`: bütün 256 × 256 tuş çifti hem çıkış hem varış karesi olarak; yalnız a1-h8
+> kare sayılabilir. Ters kontrol: eski `.com`'larda 131.072 girdinin 32.512'si yanlış çıkıyor. `inputfuzz.py` girişin
+> modeliyle çalışır: 5 tuşlu sürümlerde her tuşta yankı, 5. tuşta hamle; `-DLINE`'da yazım hataları, Backspace, çöp
+> satırlar ve ekrandaki satırın kendisi. `fuzz.py`, `targeted.py`, `promokeys.py`, `edge/e2e.py` satır düzenlemeyi
+> ve bitiş kodlarını tanır; `check.py` ve `test.sh` bunları `build.sh`'deki anahtarlardan anlar. Sonuçlar
+> `TEST_RESULTS.txt` Part 11'de.
+>
 > **Atomchess makine kodu karşılaştırması; 1 derinlikli botta iki kişilik alfabe denemesi (03.12.2026,
 > gece).** Yöntem (`tools/overlap.py`): iki NASM listesinden komutlar alınır (veri satırları atılır),
 > baytlar ikiliden okunur, her komut ndisasm ile çözülür; dallanma hedefleri `REL`, programın kendi
@@ -560,7 +670,9 @@ Yok: üç tekrar, yetersiz materyal, beraberlik teklifi, terk.
 - Tuşlar denetlenmez; yanlış bir tuş başka bir kare verir ve deneme çoğunlukla reddedilir. Dosya `a`–`h`
   harfidir (büyük/küçük), yatay ana klavyenin `1`–`8` rakam tuşudur. Boot sürümü yatayı tuşun tarama
   kodundan okur (sayısal tuş takımı çalışmaz, AZERTY'de üst sıra Shift'siz çalışır); DOS sürümü harften.
-  (19.11'de her tuşun yalnız alt 4 biti okunuyordu; o zaman `5254⏎` ve `ebe4⏎` de e2e4'tü. Artık değil.)
+  (19.11'de her tuşun yalnız alt 4 biti okunuyordu; o zaman `5254⏎` ve `ebe4⏎` de e2e4'tü.)
+  **30.12.2026'dan beri** dört sürümde de yalnız a1-h8 kare sayılır, her sürüm tuşları harften okur (sayısal tuş
+  takımı da çalışır) ve `fullchess`'te satır düzenleme var; bu bölümün 5 tuş kuralı öbür üç sürüm için geçerlidir.
 - Ekranda: her tuş yazılır, 5. tuş da. BIOS'ta Backspace imleci bir sola alır ama karakteri
   silmez. Sayım kaymışken Enter bir koordinat yerine denk gelirse imleç satır başına döner.
   Reddedilen denemeden sonra yeni satıra geçilmez (`ii_light_redraw` hariç), yeni yazılanlar aynı satıra düşer.

@@ -19,9 +19,14 @@ b() { # bin-path img/dos-dir dos-name source flags...  (bin-path without extensi
   else n="does-not-fit"; rm -f $bin.bin $img.img; fi
   printf '%-34s boot %-13s %-34s %s\n' "$bin.bin" "$n" "$dir/$dos.com" "$(stat -c%s $dir/$dos.com)"
 }
-echo "== two players: smallest (rules only) and largest (50-move rule, board flip, result) =="
+# Extras of fullchess, each can be dropped by itself (docs/GERI-DONUS.tr.md has the sizes):
+#   -DLINE   line editing, Backspace takes back one character     -DERASE  and wipes it off the screen
+#   -DCODES  result as W# B# SM 50 instead of # and =
+# Without the three, fullchess differs from fullchess-light only by the 50-move rule, the board flip
+# and the result: b fullchess bin fchess fullchess.asm -DFIFTY -DFLIP
+echo "== two players: smallest (rules only) and largest (50-move rule, board flip, result, line editing) =="
 b fullchess-light                bin                    fclite    fullchess.asm      -DLIGHT
-b fullchess                      bin                    fchess    fullchess.asm      -DFIFTY -DFLIP
-echo "== vs computer: smallest (1 ply, values 1-5) and largest (3 plies, values 1/3/3/5/9) =="
-b fullchess-cpu                  bin                    fcvscpu   fullchess-cpu.asm  -DPLY=1 -DSPIN
-b fullchess-cpu3                 bin                    fcvscpu3  fullchess-cpu.asm  -DPLY=3 -DSTDVAL -DSPIN
+b fullchess                      bin                    fchess    fullchess.asm      -DFIFTY -DFLIP -DLINE -DERASE -DCODES
+echo "== vs computer: smallest (1 ply) and largest (3 plies, values 1/3/3/5/11) =="
+b fullchess-cpu                  bin                    fcvscpu   fullchess-cpu.asm  -DPLY=1
+b fullchess-cpu3                 bin                    fcvscpu3  fullchess-cpu.asm  -DPLY=3
