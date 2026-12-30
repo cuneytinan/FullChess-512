@@ -18,16 +18,15 @@ fullchess-cpu3    src/fullchess-cpu.asm   -DPLY=3
 
 Other combinations build too but are not prebuilt (boot / DOS bytes):
 - **The extras of `fullchess`** can be dropped one by one: without the wipe of a character taken back
-  (`-DERASE`) 504/482, with the results as `#` and `=` (no `-DCODES`) 500/477, without both 490/468,
-  without line editing as well (`-DFIFTY -DFLIP`, the input of the other three versions) 490/472. How to
+  (`-DERASE`) 470/448, with the results as `#` and `=` (no `-DCODES`) 466/443, without both 456/434,
+  without line editing as well (`-DFIFTY -DFLIP`, 5 keys per move like the other three) 447/425. How to
   go back to that, step by step (in Turkish): [`GERI-DONUS.tr.md`](GERI-DONUS.tr.md).
-- **Two players**, 5 keys per move: result and flip without the 50-move rule `-DFLIP` 475/457; 50-move rule
-  only `-DLIGHT -DFIFTY` 458/441; flip only `-DLIGHT -DFLIP` 454/437; result only (no flags) 464/446;
-  board redrawn after every attempt `-DLIGHT -DREDRAW` 443/432. Line editing in the smallest version
-  `-DLIGHT -DLINE -DERASE` 453/431. 75-move rule `-DPLIES=150` (same size; the code is still `50`).
-- **Computer:** 1 ply with values 1/3/3/5/11 `-DPLY=1 -DSTDVAL` 463/446. 2 and 4 plies (`-DPLY=2`,
-  `-DPLY=4`) have the same size as 3. From 2 plies on, `-DOR2` makes the deepest level take the bitwise
-  OR of the threatened values instead of their maximum: 6 bytes shorter, and it overrates forks.
+- **Two players**, 5 keys per move: result and flip without the 50-move rule `-DFLIP` 435/413; 50-move rule
+  only `-DLIGHT -DFIFTY` 420/400; flip only `-DLIGHT -DFLIP` 415/395; result only (no flags) 427/405;
+  board redrawn after every attempt `-DLIGHT -DREDRAW` 406/387. Line editing in the smallest version
+  `-DLIGHT -DLINE -DERASE` 427/406. 75-move rule `-DPLIES=150` (same size; the code is still `50`).
+- **Computer:** 2 plies `-DPLY=2` 482/463, 4 plies `-DPLY=4` 480/461. From 2 plies on, `-DOR2` makes the deepest level take the bitwise
+  OR of the threatened values instead of their maximum: 1 byte shorter with 3 plies, and it overrates forks.
 
 ### Making your own version
 
@@ -43,8 +42,7 @@ Every feature is a flag, so a version is one line in `build.sh`: name, output fo
 | `-DCODES` | `fullchess.asm` | result as `W#` `B#` `SM` `50` instead of `#` and `=` |
 | `-DREDRAW` | `fullchess.asm`, with `-DLIGHT`, without `-DLINE` | the board is redrawn after every attempt |
 | `-DPLY=1` … `-DPLY=4` | `fullchess-cpu.asm` | how many plies the computer looks ahead |
-| `-DSTDVAL` | `fullchess-cpu.asm`, 1 ply | values 1/3/3/5/11 |
-| `-DOR2` | `fullchess-cpu.asm`, 2+ plies | rougher count at the deepest level, 6 bytes shorter |
+| `-DOR2` | `fullchess-cpu.asm`, 2+ plies | rougher count at the deepest level |
 
 The protection against wrong keys has no flag: it is always there. A boot sector has room for 510 bytes; NASM stops
 with an error when a version is larger. After any change run `python3 tools/check.py`: it reads the flags from
@@ -57,6 +55,8 @@ Edit `src/`, run `python3 tools/check.py`, read the size column.
   another; `check.py` builds and tests them all.
 - The direction lists must stay in one 256-byte page with their descriptor table.
 - `perft.py` needs the labels `try.ok` and `pkey`.
+- A few bytes do two jobs (a jump's distance is also the next byte). If a change moves them, NASM stops with
+  `TIMES value -1 is negative` at the comment that says so; write the ordinary jump there again.
 - `tools/search/` has the brute-force searches behind several instruction sequences;
   `tools/overlap.py` measures identical machine code against another program.
 - Tricks from other programs are left out on purpose: see

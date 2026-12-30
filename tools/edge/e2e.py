@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Uçtan uca kenar durum testi: pozisyonu programın ana döngüsüne (main) yükler, hamleleri
 klavyeden girer (5 tuş; -DLINE'da Enter'la biten satır) ve her denemeden sonra programın TÜM durumunu python-chess ile
-karşılaştırır: taşlar, rok hakları (UNMOVED bitleri), geçerken alma karesi, 50 hamle sayacı,
+karşılaştırır: taşlar, rok hakları (oynamadı işaretleri), geçerken alma karesi, 50 hamle sayacı,
 sıra, ekrandaki tahta, oyun sonu işareti ve çerçeve/defter baytlarının bozulmadığı.
 
 Beklenen sonuç tuşlardan hesaplanır: yalnız a-h (büyük ya da küçük) ve 1-8 kare sayılır. Çöp tuşlar da
@@ -30,7 +30,6 @@ VERSIONS.update({     # gönderilmeyen derlemeler: ad: (kaynak, bayraklar)
     'fullchess-no50':    ('fullchess.asm', ['-DFLIP']),
     'fullchess-light50': ('fullchess.asm', ['-DLIGHT', '-DFIFTY']),
     'fullchess-lightl':  ('fullchess.asm', ['-DLIGHT', '-DLINE', '-DERASE']),
-    'fullchess-cpu1':    ('fullchess-cpu.asm', ['-DPLY=1', '-DSTDVAL']),
     'fullchess-cpu2':    ('fullchess-cpu.asm', ['-DPLY=2']),
     'fullchess-cpu4':    ('fullchess-cpu.asm', ['-DPLY=4']),
 })
@@ -198,20 +197,21 @@ class Session:
             if t not in e.type_of:
                 raise Fail(f'{where}: geçersiz taş kodu {v:#04x} kare {chess.square_name(chess.square(c, 7 - r))}')
             black = bool(v & e.BLACK)
-            extra = v & ~(7 | e.BLACK | e.UNMOVED | e.BPAWN) & 0xFF
-            if extra:
-                raise Fail(f'{where}: taşta fazladan bit {v:#04x}')
-            if (v & e.BPAWN) and not (black and e.type_of[t] == chess.PAWN):
-                raise Fail(f'{where}: siyah piyon işareti yanlış taşta {v:#04x}')
-            if black and e.type_of[t] == chess.PAWN and e.BPAWN and not (v & e.BPAWN):
-                raise Fail(f'{where}: siyah piyonda işaret yok {v:#04x}')
-            if (v & e.UNMOVED) and e.type_of[t] not in (chess.KING, chess.ROOK):
-                raise Fail(f'{where}: UNMOVED yanlış taşta {v:#04x}')
-            if v & e.UNMOVED:
+            pawn = e.type_of[t] == chess.PAWN
+            mark = (e.BPAWN if black else e.WPAWN) if pawn else 0
+            allowed = {chess.PAWN: e.PSTART, chess.KING: e.KSTART, chess.ROOK: e.RSTART}.get(e.type_of[t], 0)
+            flags = v & ~(7 | e.BLACK | mark) & 0xFF
+            if (v & mark) != mark or flags not in (0, allowed):
+                raise Fail(f'{where}: piyon işareti yanlış ya da fazladan bit {v:#04x}')
+            sqn = chess.square_name(chess.square(c, 7 - r))
+            if pawn:
+                if bool(flags) != bool(e.PSTART and r == (1 if black else 6)):
+                    raise Fail(f'{where}: piyonda oynamadı işareti yanlış {v:#04x} kare {sqn}')
+            elif flags:
                 home = 0 if black else 7
                 okc = (4,) if e.type_of[t] == chess.KING else (0, 7, 3, 5)   # 3/5: rokta konan kale işareti korur
                 if r != home or c not in okc:
-                    raise Fail(f'{where}: oynamış taşta UNMOVED kalmış: {v:#04x} kare {chess.square_name(chess.square(c, 7 - r))}')
+                    raise Fail(f'{where}: oynamış taşta işaret kalmış: {v:#04x} kare {sqn}')
         # defter: enp (2 bayt) ve hm dışında hepsi FRONT
         enp_o = e.enp - e.ledger
         for i in range(0x80):

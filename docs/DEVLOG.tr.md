@@ -19,6 +19,44 @@
 > `docs/how-to-play.md`; "Building", "Testing" → `docs/building.md`; "How it works" → `docs/how-it-works.md`; "Why full",
 > "Shorter tricks we leave out", "Credits" → `docs/comparison.md`.
 >
+> **Kısaltma turu: dört sürüm de aynı özelliklerle 24-37 bayt kısaldı (30.12.2026, akşam).**
+>
+> | Sürüm (boot / .COM) | Önce | Şimdi |
+> |---|---|---|
+> | `fullchess-light` | 443 / 432 | **406 / 387** |
+> | `fullchess` | 510 / 491 | **476 / 457** |
+> | `fullchess-cpu` | 461 / 444 | **437 / 418** |
+> | `fullchess-cpu3` | 508 / 491 | **478 / 459** |
+>
+> Ne değişti:
+> - **Giriş (light).** `-DLINE`'daki yazı karşılaştırması artık bütün iki kişilik derlemelerde; `key2` yalnız bilgisayara
+>   karşı sürümlerde. 5 tuşlu kullanım aynı. light'ta tampon belleğin son 5 baytı: dolunca DI = 0.
+> - **"Hiç oynamadı" işaretleri.** Piyon da işaret taşıyor: çift adım izni `cmp [si],cl; jns` (çıkış satırına bakan test
+>   yerine). Şah ile kalenin işaretleri ayrı bitler: tek `adc al,sabit` hiç oynamamış şah + tek sütunu hiç oynamamış kaleye,
+>   kalan her taşı tahtada hiç bulunmayan bir değere çeviriyor. İki kişilik: şah 80, kale 10, piyon 80; bilgisayar: 10, 80, 80.
+> - **Alma testi.** Boş kareyi de `next`'e yolluyor, piyonun çaprazında ayrı boşluk testi kalmadı (`cmp di,[enp]; jne cap`).
+>   İki kişilik (P1 F2 A3 K4 Ş5 V6): `shl al,1; cmp al,C1; jno; das; das; jns`. Bilgisayar: `shl al,1; add al,3E; jno;
+>   dec ax; add al,E7; jno`, sonra 1 derinlikte `xor al,4`, 2+ derinlikte `sub al,0B; aaa`. Aramalar:
+>   `tools/search/capflags2p.cpp`, `capflagscpu.cpp`.
+> - **Piyon yönü tek testle:** `test byte [bx],1F`: tek eşlik = tek adım, sıfır = çift adım, kalan = çapraz.
+> - **Rok sonu (bilgisayar).** Kale önce taşınıyor, sonra şah denetleniyor; tehdit varsa `try.u` geri yüklüyor. Başarı OF ile
+>   dönüyor: tarama sona varınca son `inc si` 7FFF → 8000 taşırıyor. İki kişilikte `das` OF'yi tanımsız bıraktığı için olmuyor.
+> - **3 derinlik.** Seviyeler tam 0x10000'de bitiyor (yaprakta BP = 0). Yön sayacı CL'de, adım 1 derinlikteki gibi DX'te.
+> - **Terfi tablosu DOS'ta da açılış baytlarında.** SS:SP iki kişilikte `main`'de kuruluyor, oraya kadar BIOS'un yığını.
+>   Bilgisayar sürümlerinde olmuyor: ilk tarama `mov si,sp` ile DS'den okuyor, SS = 0 olmalı.
+> - **Çift iş gören baytlar.** `jmp`'nin uzaklık baytı bir sonraki bayt da oluyor: açılışta 60 = `pusha`, bilgisayar
+>   sürümlerinde E8 = `call`, tablolardan önce 14 = kale. 7 ve 8 numaralı boş tanım girişlerinde `jmp $` / `int 20h` ya da
+>   `popa; ret` duruyor. Uzaklık tutmazsa NASM hata veriyor.
+>
+> **Bulunan hatalar.** `-DPLY=1 -DSTDVAL` (hazır derlenmiyordu) bozuktu: `aaa` yön sayacı AH'yi artırıyor, bazı hamleler iki
+> kez üretiliyordu; seçenek kaldırıldı. `notlar`daki süre tahmin betiği `rep`'i fazla sayıyordu.
+>
+> **Özgünlük.** Atomchess'in bütün derlemeleri ve AttoChess'le makine kodunda, ChessLin, BootChess ve LeanChess'le kaynakta
+> en az 4 komutluk ortak dizi yok. Fikir düzeyinde tek yakınlık: BootChess da piyonda "oynadı" biti tutuyor. Piyon işareti
+> olmadan her sürüm 2 bayt uzun.
+>
+> **Testler** `TEST_RESULTS.txt` Part 12'de. İki bot önceki sürümleriyle aynı hamleleri oynadı.
+>
 > **Yanlış girdi koruması dört sürümde; `fullchess`'te satır düzenleme ve bitiş kodları; taş kodlarıyla birlikte
 > aranan alma testi; seviye BP'de (30.12.2026).** Yalın hâle dönüş: `docs/GERI-DONUS.tr.md`.
 >

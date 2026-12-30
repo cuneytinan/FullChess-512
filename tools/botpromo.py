@@ -15,9 +15,9 @@ def codes_from_start(uc):
     """Piece codes of this build, read from the starting position (the vs-computer source has two
     sets of codes): back rank R N B Q K B N R on row 7, black pawn (with its mark) on row 1."""
     row = uc.mem_read(BOARD + 0x70, 8)
-    c = {'R': row[0] & 0x7F, 'N': row[1], 'B': row[2], 'Q': row[3], 'K': row[4] & 0x7F}
-    c['P'] = uc.mem_read(BOARD + 0x60, 1)[0]
-    c['bp'] = uc.mem_read(BOARD + 0x10, 1)[0]
+    c = {'R': row[0] & 0x2F, 'N': row[1], 'B': row[2], 'Q': row[3], 'K': row[4] & 0x2F}
+    c['P'] = uc.mem_read(BOARD + 0x60, 1)[0] & 0x2F
+    c['bp'] = uc.mem_read(BOARD + 0x10, 1)[0] & 0x2F
     return c
 
 def trial(img, key, boot):
@@ -27,7 +27,7 @@ def trial(img, key, boot):
         if not st['poked']:
             c = st['c'] = codes_from_start(uc)
             pos = {0x07: c['K'] | BL, 0x15: c['K'], 0x26: c['P'], 0x60: c['bp'], 0x72: c['B']}
-            for base in (BOARD, SAVE + 0x80, 0xF07F + 0x80):  # board + backup (1 ply: 0x8000, else 0xF07F)
+            for base in (BOARD, SAVE + 0x80, 0xE000 + 0x80):  # board + backup (1 ply: 0x8000, else 0xE000)
                 for r in range(8):
                     uc.mem_write(base + r * 16, bytes(8))
                 for sq, v in pos.items():

@@ -6,7 +6,7 @@ numbers of the six standard test positions (plus Position 4 mirrored, Black to m
 How it works
   The source is assembled with NASM (same flags as build.sh) together with a symbol map.
   For every node of the tree the position is written into the program's memory (board page,
-  en passant square, castling = UNMOVED bits) and the program's `root` scan is called with the
+  en passant square, castling = not-moved flags) and the program's `root` scan is called with the
   side to move in CH. The scan tries every candidate move; each time a move passes the legality
   test, execution reaches the label `try.ok`, where the board holds the position after that
   move. The tool copies that position and uses it as a child node: so the program itself
@@ -22,7 +22,7 @@ What the source must provide (labels cost no bytes)
   try.ok   reached when a tried move is legal, with the stack as right after try's pusha
   pkey     byte holding the last promotion key (upper-case letter)
   board, ledger, enp, save, inp (and best for the vs-computer source); piece constants
-  PAWN ROOK BISHOP KING KNIGHT QUEEN BLACK UNMOVED FRONT, and BPAWN if black pawns carry a mark.
+  PAWN ROOK BISHOP KING KNIGHT QUEEN BLACK KSTART RSTART PSTART FRONT, and WPAWN or BPAWN for a mark on the pawns of one side.
   The 16-wide board page (row 0 = rank 8, 8 frame columns) is assumed.
 
 usage: perft.py SOURCE.asm [NASM -D flags] [--depth N] [--verify D] [--pos 1,2,3,4,4m,5,6]
@@ -83,8 +83,10 @@ class Engine:
         self.code_of = {chess.PAWN: s['PAWN'], chess.KNIGHT: s['KNIGHT'], chess.BISHOP: s['BISHOP'],
                         chess.ROOK: s['ROOK'], chess.QUEEN: s['QUEEN'], chess.KING: s['KING']}
         self.type_of = {v: k for k, v in self.code_of.items()}
-        self.BLACK, self.UNMOVED, self.FRONT = s['BLACK'], s['UNMOVED'], s['FRONT']
-        self.BPAWN = s.get('BPAWN', 0)
+        self.BLACK, self.FRONT = s['BLACK'], s['FRONT']
+        self.KSTART, self.RSTART = s.get('KSTART', s.get('UNMOVED')), s.get('RSTART', s.get('UNMOVED'))
+        self.BPAWN, self.WPAWN = s.get('BPAWN', 0), s.get('WPAWN', 0)      # mark on the pawns of one side
+        self.PSTART = s.get('PSTART', 0)                 # flag of a pawn that has not moved yet
         self.board, self.ledger, self.enp = s['board'], s['ledger'], s['enp']
         self.base = self.board - self.ledger             # offset of the board inside a snapshot
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -95,7 +97,7 @@ class Engine:
         self.found = []
         self.top_sp = STACK - 2 - 2 - 16                 # return slot, call try, pusha
         mu.hook_add(UC_HOOK_CODE, self._legal, begin=s['try.ok'], end=s['try.ok'])
-        if not self.cpu:
+        if 'inp' in s and not self.cpu:
             mu.mem_write(s['inp'], b'\0\0\0\0')          # typed move: never equal to a square
 
     def _legal(self, uc, addr, size, user):
@@ -116,16 +118,19 @@ class Engine:
         for sq, p in board.piece_map().items():
             v = self.code_of[p.piece_type]
             if p.color == chess.BLACK:
-                v |= self.BLACK | (self.BPAWN if p.piece_type == chess.PAWN else 0)
+                v |= self.BLACK
+            if p.piece_type == chess.PAWN:
+                v |= self.WPAWN if p.color else self.BPAWN
+                if chess.square_rank(sq) == (1 if p.color else 6): v |= self.PSTART
             mem[self.base + (7 - chess.square_rank(sq)) * 16 + chess.square_file(sq)] = v
-        def unmoved(sq):
-            mem[self.base + (7 - chess.square_rank(sq)) * 16 + chess.square_file(sq)] |= self.UNMOVED
+        def unmoved(sq, flag):
+            mem[self.base + (7 - chess.square_rank(sq)) * 16 + chess.square_file(sq)] |= flag
         cr = board.castling_rights
         for color, ksq, rooks in ((chess.WHITE, chess.E1, (chess.H1, chess.A1)),
                                   (chess.BLACK, chess.E8, (chess.H8, chess.A8))):
             for r in rooks:
                 if cr & chess.BB_SQUARES[r]:
-                    unmoved(ksq); unmoved(r)
+                    unmoved(ksq, self.KSTART); unmoved(r, self.RSTART)
         if board.ep_square is not None:
             sq = self.board + (7 - chess.square_rank(board.ep_square)) * 16 + chess.square_file(board.ep_square)
             o = self.enp - self.ledger
@@ -149,7 +154,8 @@ class Engine:
             rows.append(row + (str(empty) if empty else ''))
         def um(r, c, code):
             v = snap[b + r * 16 + c]
-            return (v & ~self.BLACK & 0xFF) in (code | self.UNMOVED,) and ((v & self.BLACK) != 0) == (r == 0)
+            flag = self.KSTART if code == self.code_of[chess.KING] else self.RSTART
+            return (v & ~self.BLACK & 0xFF) == (code | flag) and ((v & self.BLACK) != 0) == (r == 0)
         K, R = self.code_of[chess.KING], self.code_of[chess.ROOK]
         cast = ''
         if um(7, 4, K):
@@ -174,7 +180,7 @@ class Engine:
         cl, bp = 0, 0
         if self.cpu and self.ply >= 2:                   # human mode: children of this level are leaves
             bp = s['save']                               # the human's level buffer (the last one before the leaf)
-            mu.mem_write(bp, snap[:256])
+            mu.mem_write(bp, snap)                       # as node does: the restore reads up to bp+0x105
             mu.mem_write(s['inp'] - s['save'] + bp, b'\0\0\0\0')            # inp: never a real move
             mu.mem_write(s['best'] - s['save'] + bp, b'\x7f\x7f')            # best = +0x7F7F (16 bit): nothing recorded
         else:

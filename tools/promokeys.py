@@ -21,15 +21,15 @@ def promote(img, code, boot):
     def prov(uc):
         if 'codes' not in st:                      # piece codes of this build, from the back rank R N B Q
             row = uc.mem_read(0x7F70, 4)
-            st['codes'] = {row[i] & 0x7F: 'RNBQ'[i] for i in range(4)}
+            st['codes'] = {row[i] & 0x2F: 'RNBQ'[i] for i in range(4)}
         if seq: return seq.pop(0)
         st['a8'] = uc.mem_read(0x7F00, 1)[0]
         st['b7'] = uc.mem_read(0x7F11, 1)[0]
         return None
     run(img, prov, boot)
     v = st.get('a8', 0)
-    ok = st.get('b7') == 0 and not (v & 0x20) and (v & 0x7F) in st['codes']
-    return (st['codes'][v & 0x7F] if ok else None), v
+    ok = st.get('b7') == 0 and not (v & 0x20) and (v & 0x2F) in st['codes']
+    return (st['codes'][v & 0x2F] if ok else None), v
 
 img = sys.argv[1]; boot = '--boot' in sys.argv
 codes = list(range(0x80)) + [0xE0]

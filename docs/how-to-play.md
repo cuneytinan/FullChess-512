@@ -6,10 +6,10 @@
 
 | Version | Opponent | 50-move rule | Result shown, board flips | Line editing | Boot sector | DOS `.com` (in `bin/`) |
 |---|---|---|---|---|---|---|
-| **`fullchess-light.bin`** | a second player | – | – | – | **443 B** | 432 B `fclite.com` |
-| **`fullchess.bin`** | a second player | ✓ | ✓ | ✓ | **510 B** | 491 B `fchess.com` |
-| **`fullchess-cpu.bin`** | the computer, 1 ply | – | – | – | **461 B** | 444 B `fcvscpu.com` |
-| **`fullchess-cpu3.bin`** | the computer, 3 plies | – | – | – | **508 B** | 491 B `fcvscpu3.com` |
+| **`fullchess-light.bin`** | a second player | – | – | – | **406 B** | 387 B `fclite.com` |
+| **`fullchess.bin`** | a second player | ✓ | ✓ | ✓ | **476 B** | 457 B `fchess.com` |
+| **`fullchess-cpu.bin`** | the computer, 1 ply | – | – | – | **437 B** | 418 B `fcvscpu.com` |
+| **`fullchess-cpu3.bin`** | the computer, 3 plies | – | – | – | **478 B** | 459 B `fcvscpu3.com` |
 
 **In all four, only moves typed as two squares (a1–h8) are ever played, plus an optional promotion
 letter.** No other key can stand for a square; any other input is refused and leaves the board

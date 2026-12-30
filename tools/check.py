@@ -142,7 +142,7 @@ def jobs_for(name, src, flags, binp, com, full):
             out.append((lab, 'keys', [py, t('inputfuzz.py'), prog, n(4, 20), '29', *boot], env))
             out.append((lab, 'promotion', [py, t('promokeys.py'), prog, *boot], env))
         if full:
-            out.append((lab, 'keyscan', [py, t('keyscan.py'), prog, *boot, *(['--line'] if '-DLINE' in flags else [])], env))
+            out.append((lab, 'keyscan', [py, t('keyscan.py'), prog, *boot, *(['--line'] if not cpu else [])], env))
     return out
 
 
