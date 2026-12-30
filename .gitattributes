@@ -2,3 +2,7 @@
 *.com binary
 *.img binary
 *.sh text eol=lf
+
+# Lang
+tools/** linguist-detectable=false
+*.sh linguist-detectable=false
