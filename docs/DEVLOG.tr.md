@@ -82,8 +82,8 @@
 > **Bilinen küçük farklar.** `fullchess`'te 256 karakterden uzun bir satır eskiden başa sarıp hamle sayılabiliyordu; şimdi sınır
 > yaklaşık 15 bin karakter. `fullchess-light.bin` satır sonunu LF CR yerine CR LF sırasıyla basıyor, ekran aynı. Hız aşağıda.
 >
-> **Hız** (komut çevrimlerinden hesap, aynı on hamlede ortanca düşünme süresi): `fullchess-cpu` 286-12'de 0,75 → 1,8 s,
-> 386DX-33'te 0,26 → 0,72 s; `fullchess-cpu3` 2,2 → 2,5 s ve 0,83 → 0,94 s. 486'da ikisi de hemen.
+> **Hız** (komut çevrimlerinden hesap, aynı on hamlede ortanca düşünme süresi): `fullchess-cpu` 286-12'de 0,74 → 1,45 s,
+> 386DX-33'te 0,26 → 0,51 s; `fullchess-cpu3` 1,9 → 2,4 s ve 0,68 → 0,87 s. 486'da ikisi de hemen.
 >
 > **Denenip bırakılanlar.**
 > - **Fil ile piyonun yön listelerinin bayt paylaşması:** tablolar bu turda önce böyle kurulmuştu (light 345 / 329). ChessLin'in

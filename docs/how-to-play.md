@@ -35,8 +35,8 @@ What the columns mean:
   it turns around for Black; the coordinates you type are always the same).
 - An illegal move is silently ignored; type it again.
 - Against the computer you play White. From a 486 on it answers within about half a second. On a 386 `fullchess-cpu`
-  needs less than a second and `fullchess-cpu3` up to two, on a 286 about two seconds and up to five and a half (worked
-  out from instruction timings, not measured).
+  needs less than a second and `fullchess-cpu3` up to two, on a 286 about two seconds and up to five (worked out from
+  instruction timings, not measured).
 
 **In `fullchess`** you type a line and Enter plays it:
 - **Made a typo?** Backspace takes back one character.
