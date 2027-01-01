@@ -1,5 +1,5 @@
 # version  boot-code-bytes  dos-com-bytes   (written by check.py --save-sizes)
-fullchess-light 391 371
-fullchess 468 449
-fullchess-cpu 411 388
-fullchess-cpu3 461 440
+fullchess-light 346 330
+fullchess 418 398
+fullchess-cpu 364 343
+fullchess-cpu3 408 395

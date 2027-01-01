@@ -6,10 +6,10 @@
 
 | Version | Opponent | 50-move rule | Result shown, board flips | Line editing | Boot sector | DOS `.com` (in `bin/`) |
 |---|---|---|---|---|---|---|
-| **`fullchess-light.bin`** | a second player | – | – | – | **391 B** | 371 B `fclite.com` |
-| **`fullchess.bin`** | a second player | ✓ | ✓ | ✓ | **468 B** | 449 B `fchess.com` |
-| **`fullchess-cpu.bin`** | the computer, 1 ply | – | – | – | **411 B** | 388 B `fcvscpu.com` |
-| **`fullchess-cpu3.bin`** | the computer, 3 plies | – | – | – | **461 B** | 440 B `fcvscpu3.com` |
+| **`fullchess-light.bin`** | a second player | – | – | – | **346 B** | 330 B `fclite.com` |
+| **`fullchess.bin`** | a second player | ✓ | ✓ | ✓ | **418 B** | 398 B `fchess.com` |
+| **`fullchess-cpu.bin`** | the computer, 1 ply | – | – | – | **364 B** | 343 B `fcvscpu.com` |
+| **`fullchess-cpu3.bin`** | the computer, 3 plies | – | – | – | **408 B** | 395 B `fcvscpu3.com` |
 
 **In all four, only moves typed as two squares (a1–h8) are ever played, plus an optional promotion
 letter.** No other key can stand for a square; any other input is refused and leaves the board
@@ -34,8 +34,9 @@ What the columns mean:
 - The board is 8 text rows: `.` empty, `PNBRQK` White, `pnbrqk` Black, rank 8 on top (in `fullchess`
   it turns around for Black; the coordinates you type are always the same).
 - An illegal move is silently ignored; type it again.
-- Against the computer you play White. From a 486 on it answers at once; on a 286 `fullchess-cpu` needs about half a
-  second and `fullchess-cpu3` one to five seconds (worked out from instruction timings, not measured).
+- Against the computer you play White. From a 486 on it answers within about half a second. On a 386 `fullchess-cpu`
+  needs less than a second and `fullchess-cpu3` up to two, on a 286 about two seconds and up to five and a half (worked
+  out from instruction timings, not measured).
 
 **In `fullchess`** you type a line and Enter plays it:
 - **Made a typo?** Backspace takes back one character.

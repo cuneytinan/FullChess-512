@@ -6,7 +6,7 @@
 #           tools/botfuzz.py (human vs computer), tools/promokeys.py (promotion with every key),
 #           tools/botpromo.py (the computer promotes to the human's last choice).
 #           targeted/fuzz/botfuzz compare against python-chess.
-# For everyday work use tools/check.py (about a minute); "check.py full" adds perft to depth 4
+# For everyday work use tools/check.py (about two minutes); "check.py full" adds perft to depth 4
 # and the keyboard test (tools/perft.py, tools/inputfuzz.py).
 R=$(cd "$(dirname "$0")" && pwd); M=$R/bin
 cd "$R/tools"

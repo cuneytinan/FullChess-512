@@ -7,21 +7,23 @@ How it works
   The source is assembled with NASM (same flags as build.sh) together with a symbol map.
   For every node of the tree the position is written into the program's memory (board page,
   en passant square, castling = not-moved flags) and the program's `root` scan is called with the
-  side to move in CH. The scan tries every candidate move; each time a move passes the legality
+  side to move in CX. The scan tries every candidate move; each time a move passes the legality
   test, execution reaches the label `try.ok`, where the board holds the position after that
   move. The tool copies that position and uses it as a child node: so the program itself
   computes en passant captures, castling rook moves and promotions.
   Promotions: legality does not depend on the piece chosen, so leaf counts multiply by 4; where
   child positions are needed, the scan is repeated with the N, R and B keys in the promotion
   key slot (`pkey`), so all four pieces come from the program's own promotion code.
+  In the 3-ply version two bytes of the test for the deepest level are changed in the emulator's memory, so that the
+  scan only asks whether a move is legal and does not search for an answer when Black moves (it would take hours).
   --verify D additionally compares, at every node above depth D, the full list of child
   positions (pieces, castling rights, e.p. square) with python-chess.
 
 What the source must provide (labels cost no bytes)
+  SIRACL   if defined (two players), CX = side to move; if not (computer), CH = side and CL as below
   root     entry of the move scan (CH = side to move: 0 White, BLACK Black; CL = 0, or the threshold
            of the 1-ply version: only moves capturing exactly that value are tried)
   try.bot  (1 ply) the jump that plays the computer's first legal move
-  try.oq   (1 ply, boot) the instruction that makes the computer always promote to a queen
   ROW1     row of the 1st rank in the board page: 0 or 7
   try.ok   reached when a tried move is legal, with the stack as right after try's pusha
   pkey     byte holding the last promotion key (upper-case letter)
@@ -40,6 +42,8 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE, UcError
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS,
                                UC_X86_REG_SP, UC_X86_REG_CX, UC_X86_REG_BP, UC_X86_REG_IP,
                                UC_X86_REG_EFLAGS)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from run16 import fast_copy
 
 POSITIONS = {   # name: (FEN, [perft d1, d2, d3, d4])
     '1':  ('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', [20, 400, 8902, 197281]),
@@ -51,7 +55,8 @@ POSITIONS = {   # name: (FEN, [perft d1, d2, d3, d4])
     '6':  ('r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10', [46, 2079, 89890, 3894594]),
 }
 STOP = 0x0600                    # return address of the scan: emulation stops here
-STACK = 0xA000                   # free memory in every build; the typed text is looked up right above it
+STACK = 0xCC00                   # free memory; the typed text is looked up right above it. A build whose backup page is
+STACK2 = 0xCE00                  # there gets the other one
 PROMO_KEYS = {  # piece -> code in the promotion key slot: the upper-case letter
     chess.QUEEN: 0x0D, chess.KNIGHT: ord('N'), chess.ROOK: ord('R'), chess.BISHOP: ord('B')}
 
@@ -95,29 +100,42 @@ class Engine:
         self.flip = 0 if s['ROW1'] else 7                # row of the board page = 7 - rank, or rank (^ 7)
         self.base = self.board - self.ledger             # offset of the board inside a snapshot
         self.span = self.base + 0x100                    # a snapshot: the ledger and the board page
+        self.lin = s.get('DSEG', 0) << 4                 # linear address of the data segment
+        self.epreg = 'EPREG' in s                        # the e.p. square lives in BP (a snapshot keeps it at enp)
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
         mu.mem_map(0, 0x110000)
-        mu.mem_write(s['ORIGIN'], self.code)
-        for r in (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS):
-            mu.reg_write(r, 0)
-        for label in ('try.bot', 'try.oq'):              # 1 ply: the jump that plays Black's first legal move at
-            if label in s:                               # once, and (boot) "Black always promotes to a queen": the
-                mu.mem_write(s[label], b'\x90\x90')      # scan has to go on with all four pieces, so NOP both
+        mu.mem_write(self.lin + s['ORIGIN'], self.code)
+        for r in (UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS):
+            mu.reg_write(r, self.lin >> 4)
+        mu.reg_write(UC_X86_REG_CS, 0)
+        if 'try.bot' in s:                               # 1 ply: the jump that plays Black's first legal move at once;
+            mu.mem_write(self.lin + s['try.bot'], b'\x90\x90')      # the scan has to go on, so NOP it
+        if self.cpu and self.ply >= 2:                   # the replies are leaves for both sides (the program looks deeper
+            t = self.lin + s['try']                      # when Black moves, too slow here): "test bp,cx / jnz" becomes
+            assert bytes(mu.mem_read(t, 3)) == b'\x85\xcd\x75'             # "test bp,bp / jns"
+            mu.mem_write(t, b'\x85\xed\x79')
         self.found = []
-        self.top_sp = STACK - 2 - 2 - 16                 # return slot, call try, pusha
-        mu.hook_add(UC_HOOK_CODE, self._legal, begin=s['try.ok'], end=s['try.ok'])
+        self.stack = STACK2 if s['save'] < STACK + 8 and s['save'] + 0x100 > STACK - 0x80 else STACK
+        self.top_sp = self.stack - 2 - 2 - 16            # return slot, call try, pusha
+        self.stop = s.get('over.v', STOP)                # a legal move changes the scan's return address to over.v
+        mu.hook_add(UC_HOOK_CODE, self._legal, begin=self.lin + s['try.ok'], end=self.lin + s['try.ok'])
+        if os.environ.get('SLOWCOPY') != '1': fast_copy(mu, self.lin + s['ORIGIN'], self.code)
 
     def _legal(self, uc, addr, size, user):
         sp = uc.reg_read(UC_X86_REG_SP)
         if sp != self.top_sp:                            # a deeper search level (vs-computer, PLY >= 3)
             return
-        frame = uc.mem_read(sp, 4)
+        frame = uc.mem_read(self.lin + sp, 4)
         frm, to = frame[0], frame[2]                     # low bytes of the saved DI / SI
-        self.found.append((bytes(uc.mem_read(self.ledger, self.span)), frm, to))
+        snap = bytearray(uc.mem_read(self.lin + self.ledger, self.span))
+        if self.epreg:
+            o = self.enp - self.ledger
+            snap[o:o + 2] = uc.reg_read(UC_X86_REG_BP).to_bytes(2, 'little')
+        self.found.append((bytes(snap), frm, to))
 
     def frame(self, a):
         """The byte the program's fill loop leaves at address a."""
-        return 0 if not a & 0x88 else a & 0x88 if self.FRONT == 0x88 else self.FRONT
+        return 0 if not a & 0x88 else (a | 8 if self.cpu else a) & self.FRONT
 
     def row(self, sq):
         return 7 - chess.square_rank(sq) ^ self.flip
@@ -181,7 +199,7 @@ class Engine:
         o = self.enp - self.ledger
         e = snap[o] | snap[o + 1] << 8
         ep = None
-        if (e >> 8) == (self.board >> 8) and (e & 0x88) == 0:
+        if (e >> 8) == (self.board >> 8) and (e & 0x88) == 0 and (e >> 4 & 7) in (2, 5):      # only there can a pawn take
             ep = chess.square(e & 7, 7 - ((e >> 4 & 7) ^ self.flip))
         return ('/'.join(rows), cast or '-', ep, side)
 
@@ -190,26 +208,37 @@ class Engine:
         """Run the program's scan on a position; return [(child snapshot, from, to)]."""
         mu, s = self.mu, self.s
         thr = self.values() if self.cpu and self.ply == 1 else [0]     # CL: search layer, or the threshold (1 ply)
-        mu.mem_write(self.ledger, snap)
-        mu.mem_write(s['pkey'], bytes([PROMO_KEYS[promo]]))
+        lin, o = self.lin, self.enp - self.ledger
+        ep = snap[o] | snap[o + 1] << 8
+        if self.epreg:                                   # not in memory: the program has frame squares there
+            snap = snap[:o] + bytes([self.frame(self.enp), self.frame(self.enp + 1)]) + snap[o + 2:]
+        mu.mem_write(lin + self.ledger, snap)
         bp = s['save']                                   # 1 ply and two players: the backup; from 2 plies on also
-        mu.mem_write(bp, snap)                           # the human's level buffer (its children are leaves)
+        mu.mem_write(lin + bp, snap)                     # the human's level buffer (its children are leaves)
         if self.cpu and self.ply >= 2:
-            mu.mem_write(bp, b'\x7f\x7f')                # best = +0x7F7F: nothing recorded
+            mu.mem_write(lin + bp, b'\x7f\x7f')                # best = +0x7F7F: nothing recorded
+            mu.mem_write(lin + self.ledger, bytes([s['main.a'] & 0xFF]))       # the first score of the levels below: the
+                                                         # program has the return address of its root scan here
         self.found = []
         for cl in thr:
-            mu.mem_write(STACK - 2, STOP.to_bytes(2, 'little') + bytes(8))      # no typed text
-            mu.reg_write(UC_X86_REG_SP, STACK - 2)
-            mu.reg_write(UC_X86_REG_CX, side << 8 | cl)
-            mu.reg_write(UC_X86_REG_BP, bp if self.cpu and self.ply >= 2 else self.ledger)
+            mu.mem_write(lin + self.stack - 2, self.stop.to_bytes(2, 'little') + bytes(5))      # no typed text ...
+            mu.mem_write(lin + s['pkey'], bytes([PROMO_KEYS[promo]]))                    # ... but the promotion key (it may be the 5th byte)
+            mu.reg_write(UC_X86_REG_SP, self.stack - 2)
+            mu.reg_write(UC_X86_REG_CX, side if 'SIRACL' in s else side << 8 | cl)
+            mu.reg_write(UC_X86_REG_BP, bp if self.cpu and self.ply >= 2 else ep if self.epreg else self.ledger)
             mu.reg_write(UC_X86_REG_EFLAGS, 0x0002)      # DF = 0
             try:
-                mu.emu_start(s['root'], STOP, timeout=5_000_000)
+                mu.emu_start(lin + s['root'], self.stop, timeout=5_000_000)
             except UcError as e:
                 raise RuntimeError(f'emulation error {e} at {mu.reg_read(UC_X86_REG_IP):#06x}')
-            if mu.reg_read(UC_X86_REG_IP) != STOP:
+            if mu.reg_read(UC_X86_REG_IP) != self.stop:
                 raise RuntimeError(f'scan did not return (hang?) at {mu.reg_read(UC_X86_REG_IP):#06x}')
-        return self.found
+        # A direction may stand twice in a piece's list (harmless: the same move is just tried again): count it once.
+        # (The e.p. word is left out of the comparison: without a double step it points into the table of directions.)
+        once = {}
+        for c in self.found:
+            once.setdefault((c[0][:o] + c[0][o + 2:], c[1], c[2]), c)
+        return list(once.values())
 
     def values(self):
         """1 ply: the thresholds at which some move is tried (quiet 0 and one per captured piece). The program
@@ -218,8 +247,10 @@ class Engine:
             seen = set()
             self.thr = [0]
             for fen, _ in POSITIONS.values():
-                snap, side = self.encode(chess.Board(fen))
-                for sd in (side, side ^ self.BLACK):
+                board = chess.Board(fen)
+                snap, side = self.encode(board)
+                # the other side too, unless it could take the king (the program never scans such a position)
+                for sd in (side,) if board.is_check() else (side, side ^ self.BLACK):
                     for t in range(256):
                         self.thr = [t]
                         if self.scan(snap, sd): seen.add(t)
@@ -227,7 +258,7 @@ class Engine:
         return self.thr
 
     def is_promo(self, snap, frm, to):
-        return (snap[self.base + frm] & 7) == self.code_of[chess.PAWN] and (to >> 4) in (0, 7)
+        return (snap[self.base + frm] & 7) == (self.code_of[chess.PAWN] & 7) and (to >> 4) in (0, 7)
 
     def children(self, snap, side):
         """All legal children, promotions expanded to the four pieces by the program itself."""

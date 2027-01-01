@@ -30,8 +30,6 @@ VERSIONS.update({     # gönderilmeyen derlemeler: ad: (kaynak, bayraklar)
     'fullchess-no50':    ('fullchess.asm', ['-DFLIP']),
     'fullchess-light50': ('fullchess.asm', ['-DLIGHT', '-DFIFTY']),
     'fullchess-lightl':  ('fullchess.asm', ['-DLIGHT', '-DLINE', '-DERASE']),
-    'fullchess-cpu2':    ('fullchess-cpu.asm', ['-DPLY=2']),
-    'fullchess-cpu4':    ('fullchess-cpu.asm', ['-DPLY=4']),
 })
 
 
@@ -53,11 +51,15 @@ class Prog:
         self.line = '-DLINE' in flags
         self.codes = '-DCODES' in flags
         s = self.s
-        self.main = s['main']
-        self.hm = s.get('hm', self.eng.ledger) - self.eng.ledger      # sayacın defterdeki yeri
+        self.lin = self.eng.lin                                       # veri segmentinin doğrusal adresi
+        self.main = self.lin + s['main']
+        # 50 hamle sayacı: yedeklenen bölgenin dışında, başlangıç değerinden aşağı sayar; görüntünün (snap) sonuna eklenir
+        self.hmadr = self.lin + s['hm'] if self.fifty else None
+        self.hm = self.eng.span                                        # sayacın görüntüdeki yeri
         self.hm0 = s.get('HM0', 0xFF)                                  # sayacın başlangıç değeri
-        self.chk = s.get('chk')
-        self.halt = self.code.rfind(b'\xeb\xfe') if self.boot else -1
+        # bilgisayarın hamlesi yokken dönen boş döngünün bir yeri (1 derinlik: eşik döngüsü, 3 derinlik: yeniden tarama)
+        self.chk = self.lin + s['main.s' if self.ply == 1 else 'main.a'] if self.cpu else None
+        self.halt = [i for i in range(len(self.code) - 1) if self.code[i:i + 2] == b'\xeb\xfe'] if self.boot else []
         # yayımlanan ikiliyle aynı mı?
         binp = (f'{ROOT}/{name}.bin' if self.boot else None)
         if binp and os.path.exists(binp):
@@ -170,14 +172,20 @@ class Session:
 
     # --- durum ---------------------------------------------------------------------------
     def snap(self, uc):
-        return bytes(uc.mem_read(self.p.eng.ledger, self.p.eng.span))
+        e = self.p.eng
+        m = bytearray(uc.mem_read(e.lin + e.ledger, e.span))
+        if e.epreg:                                          # geçerken alma karesi BP'de
+            m[e.enp - e.ledger:e.enp - e.ledger + 2] = uc.reg_read(UC_X86_REG_BP).to_bytes(2, 'little')
+        if self.p.fifty:
+            m += uc.mem_read(self.p.hmadr, 1)
+        return bytes(m)
 
     def decode(self, snap, side_black):
         e = self.p.eng
         key = e.key(snap, 'b' if side_black else 'w')
         hm = None
         if self.p.fifty:
-            hm = (snap[self.p.hm] - self.p.hm0) & 0xFF
+            hm = (self.p.hm0 - snap[self.p.hm]) & 0xFF
         return key, hm
 
     def ref_key(self, b):
@@ -188,6 +196,8 @@ class Session:
         base = e.base
         for i in range(256):
             v = snap[base + i]
+            if e.enp - e.board <= i <= e.enp - e.board + 1:      # geçerken alma karesi (BP'deyse snap() oraya yazdı)
+                continue
             r, c = (i >> 4) ^ (e.flip if i < 0x80 else 0), i & 15       # r = 7 - yatay
             if r >= 8 or c >= 8:
                 if v != e.frame(i):
@@ -200,24 +210,28 @@ class Session:
                 raise Fail(f'{where}: geçersiz taş kodu {v:#04x} kare {chess.square_name(chess.square(c, 7 - r))}')
             black = bool(v & e.BLACK)
             pawn = e.type_of[t] == chess.PAWN
-            mark = (e.BPAWN if black else e.WPAWN) if pawn else e.code_of[e.type_of[t]] & ~7
+            mark = (e.code_of[e.type_of[t]] & ~7) | ((e.BPAWN if black else e.WPAWN) if pawn else 0)
             allowed = {chess.PAWN: e.PSTART, chess.KING: e.KSTART, chess.ROOK: e.RSTART}.get(e.type_of[t], 0)
             flags = v & ~(7 | e.BLACK | mark) & 0xFF
-            if (v & mark) != mark or flags not in (0, allowed):
+            # terfi eden taş, programın veri adresinin 0x40 bitini de taşıyabilir (bkz. fullchess-cpu.asm, ORIGIN): etkisiz
+            extra = e.s['ORIGIN'] & 0x40 if e.type_of[t] not in (chess.PAWN, chess.KING) else 0
+            if (v & mark) != mark or flags not in (0, allowed, extra):
                 raise Fail(f'{where}: piyon işareti yanlış ya da fazladan bit {v:#04x}')
             sqn = chess.square_name(chess.square(c, 7 - r))
             if pawn:
                 if bool(flags) != bool(e.PSTART and r == (1 if black else 6)):
                     raise Fail(f'{where}: piyonda oynamadı işareti yanlış {v:#04x} kare {sqn}')
-            elif flags:
+            elif flags and flags != extra:
                 home = 0 if black else 7
                 okc = (4,) if e.type_of[t] == chess.KING else (0, 7, 3, 5)   # 3/5: rokta konan kale işareti korur
                 if r != home or c not in okc:
                     raise Fail(f'{where}: oynamış taşta işaret kalmış: {v:#04x} kare {sqn}')
-        # defter: enp (2 bayt) ve hm dışında hepsi açılıştaki doldurmanın değeri
+        # defter: enp (2 bayt) dışında hepsi açılıştaki doldurmanın değeri
         enp_o = e.enp - e.ledger
         for i in range(base):
-            if i in (enp_o, enp_o + 1) or (p.fifty and i == p.hm):
+            if i in (enp_o, enp_o + 1):
+                continue
+            if p.cpu and i < enp_o:                              # yığının ilk kelimesi
                 continue
             if snap[i] != e.frame(e.ledger + i):
                 raise Fail(f'{where}: defter bozuldu: ledger+{i:#04x} = {snap[i]:#04x}')
@@ -267,13 +281,18 @@ class Session:
             snap, side = self.p.eng.encode(self.board)
             snap = bytearray(snap)
             if self.p.fifty:
-                snap[self.p.hm] = (self.p.hm0 + self.board.halfmove_clock) & 0xFF
-            uc.mem_write(self.p.eng.ledger, bytes(snap))
+                uc.mem_write(self.p.hmadr, bytes([(self.p.hm0 - self.board.halfmove_clock) & 0xFF]))
+            e = self.p.eng
+            if e.epreg:
+                o = e.enp - e.ledger
+                uc.reg_write(UC_X86_REG_BP, int.from_bytes(snap[o:o + 2], 'little'))
+                snap[o:o + 2] = bytes([e.frame(e.enp), e.frame(e.enp + 1)])
+            uc.mem_write(e.lin + e.ledger, bytes(snap))
             cx = uc.reg_read(UC_X86_REG_CX)
-            uc.reg_write(UC_X86_REG_CX, (side << 8) | (cx & 0xFF))
+            uc.reg_write(UC_X86_REG_CX, side if 'SIRACL' in e.s else (side << 8) | (cx & 0xFF))      # sıra CL'de ya da CH'de
             self.injected = True
         cx = uc.reg_read(UC_X86_REG_CX)
-        self.events.append(('main', self.snap(uc), cx >> 8, len(self.out)))
+        self.events.append(('main', self.snap(uc), cx if 'SIRACL' in self.p.s else cx >> 8, len(self.out)))
         self.chk_since_main = 0
 
     def on_chk(self, uc):
@@ -357,7 +376,7 @@ class Session:
             if not more_mains:
                 raise Fail(f'{where}: bilgisayar oynamadı ({"döngü" if self.spin else self.reason})')
             e = self.events[more_mains[0]]
-            # boot: tahta çizimi terfi bekçisini ezer, bilgisayar hep vezire çıkar; DOS: son 5. tuşun taşı
+            # boot: bilgisayar hep vezire çıkar; DOS: insanın son 5. tuşunun taşına
             want = p.promo_piece(K(self.last_k5)) if self.last_k5 is not None and not p.boot else chess.QUEEN
             key, _ = self.decode(e[1], e[2] & p.eng.BLACK)
             hit = None
@@ -450,13 +469,14 @@ class Session:
             else:
                 st['reason'] = f'unhandled int {intno:#x}'; uc.emu_stop()
         mu.hook_add(UC_HOOK_INTR, hook_intr)
+        if os.environ.get('SLOWCOPY') != '1': run16.fast_copy(mu, p.base, p.code)
         mu.hook_add(UC_HOOK_CODE, lambda uc, a, s, u: self.on_main(uc), begin=p.main, end=p.main)
         if p.cpu and p.chk is not None:
             mu.hook_add(UC_HOOK_CODE, lambda uc, a, s, u: self.on_chk(uc), begin=p.chk, end=p.chk)
-        if p.halt >= 0:
+        for at in p.halt:
             def hh(uc, a, s, u):
                 st['reason'] = 'exit'; uc.emu_stop()
-            mu.hook_add(UC_HOOK_CODE, hh, begin=p.base + p.halt, end=p.base + p.halt)
+            mu.hook_add(UC_HOOK_CODE, hh, begin=p.base + at, end=p.base + at)
         try:
             mu.emu_start(p.base, 0xFFFFF, count=self.max_insn)
             if not st['reason'] and not self.spin and 'fail' not in st:

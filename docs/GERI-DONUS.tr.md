@@ -1,7 +1,7 @@
 # fullchess'i yalın hâline döndürme rehberi
 
 **Kısası:** `build.sh`'de `fullchess` satırının sonundaki `-DLINE -DERASE -DCODES` silinir ve yeniden derlenir.
-`fullchess` 468 yerine **436 bayt** olur ve öbür üç sürümle aynı durumda kalır: yanlış tuşlara karşı koruma var,
+`fullchess` 418 yerine **402 bayt** olur ve öbür üç sürümle aynı durumda kalır: yanlış tuşlara karşı koruma var,
 başka bir şey eklenmemiş.
 
 ## İki tür değişiklik var
@@ -17,12 +17,12 @@ Bu rehber ikincileri çıkarmak içindir. Sonuç, dört sürümde de yalnız 1. 
 
 | Sürüm | `4c0d87b` (önce) | Yalın | Bugün yayımlanan |
 |---|---|---|---|
-| `fullchess-light` | 434 / 425 | **391 / 371** | aynı |
-| `fullchess` | 481 / 465 | **436 / 416** | 468 / 449 |
-| `fullchess-cpu` | 456 / 439 | **411 / 388** | aynı |
-| `fullchess-cpu3` | 502 / 487 | **461 / 440** | aynı |
+| `fullchess-light` | 434 / 425 | **346 / 330** | aynı |
+| `fullchess` | 481 / 465 | **402 / 380** | 418 / 398 |
+| `fullchess-cpu` | 456 / 439 | **364 / 343** | aynı |
+| `fullchess-cpu3` | 502 / 487 | **408 / 395** | aynı |
 
-(boot kodu / DOS `.com`, bayt; sonraki iki kısaltma turuyla birlikte, onlar hiçbir özelliği değiştirmedi)
+(boot kodu / DOS `.com`, bayt; sonraki üç kısaltma turuyla birlikte, onlar hiçbir özelliği değiştirmedi)
 
 ## Adımlar
 
@@ -35,12 +35,12 @@ Bu rehber ikincileri çıkarmak içindir. Sonuç, dört sürümde de yalnız 1. 
 
    Aynı işi yapan komut: `sed -i 's/ -DLINE -DERASE -DCODES$//' build.sh`
 
-2. `bash build.sh` çalıştır. `fullchess.bin` satırında `boot 436`, `fchess.com` için `416` görünmeli.
+2. `bash build.sh` çalıştır. `fullchess.bin` satırında `boot 402`, `fchess.com` için `380` görünmeli.
 3. `python3 tools/check.py full` çalıştır, `fullchess.bin` için de 0 hata çıkmalı. Testler hangi girişin derlendiğini
    `build.sh`'den kendileri anlar, onlarda değişecek bir şey yok.
 4. `python3 tools/check.py --save-sizes` ile yeni boyutları `tools/sizes.txt`'ye yaz.
 5. Belgelerde `fullchess`'i anlatan yerleri düzelt:
-   - `README.md`, iki dilde de: sürüm tablosunda boyutlar 436 ve 416, karşılaştırmada `391–468` yerine `391–461`, oynanışta
+   - `README.md`, iki dilde de: sürüm tablosunda boyutlar 402 ve 380, karşılaştırmada `346–418` yerine `346–408`, oynanışta
      `fullchess.bin` paragrafı (Backspace yok, bitiş `#` / `=`)
    - `docs/how-to-play.md`: sürüm tablosu ve sütun açıklamaları, "In `fullchess`" bölümü, "Limitations"
    - `docs/building.md`: "Building" listesi; `docs/comparison.md`: boyut aralığı ve 3. dipnot
@@ -50,7 +50,7 @@ Kaynakta silinecek kod yoktur: anahtar yoksa o parçalar derlenmez.
 
 ## Davranışta ne değişir
 
-| | Bugün (468) | Yalın (436) |
+| | Bugün (418) | Yalın (402) |
 |---|---|---|
 | Hamle | Enter'a kadar serbest yazılır | her zaman 5 tuş: 4 koordinat + Enter |
 | Yanlış yazınca | Backspace tek karakter siler | silinemez; 5'e Enter'la tamamlanır, reddedilir, yeniden yazılır |
@@ -64,14 +64,15 @@ Anahtarlar tek tek de çıkarılabilir. `-DERASE` yalnız `-DLINE` ile çalış�
 
 | `-DFIFTY -DFLIP` ile birlikte | Boot | DOS | Ne kalır |
 |---|---|---|---|
-| `-DLINE -DERASE -DCODES` | 468 | 449 | hepsi (yayımlanan) |
-| `-DLINE -DCODES` | 462 | 440 | silinen harf ekranda kalır, üstüne yazılır |
-| `-DLINE -DERASE` | 458 | 435 | bitişte `#` / `=` |
-| `-DLINE` | 448 | 426 | yalnız satır düzenleme |
-| `-DCODES` | 452 | 430 | 5 tuşlu giriş, yeni bitiş kodları |
-| (hiçbiri) | 436 | 416 | yalnız koruma |
+| `-DLINE -DERASE -DCODES` | 418 | 398 | hepsi (yayımlanan) |
+| `-DLINE -DCODES` | 418 | 400 | silinen harf ekranda kalır, üstüne yazılır |
+| `-DLINE -DERASE` | 417 | 397 | bitişte `#` / `=` |
+| `-DLINE` | 410 | 389 | yalnız satır düzenleme |
+| `-DCODES` | 410 | 391 | 5 tuşlu giriş, yeni bitiş kodları |
+| (hiçbiri) | 402 | 380 | yalnız koruma |
 
-Satır düzenleme tek başına 12 bayt tutuyor (436 → 448); en çok yeri `-DCODES` ile `-DERASE` açar.
+Satır düzenleme tek başına 8 bayt tutuyor (402 → 410). Yayımlanan küme kendine özel bir yerleşimle derleniyor; bu yüzden
+`-DERASE` ya da `-DCODES` tek başına çıkarılınca program neredeyse hiç küçülmez.
 
 ## Kaynakta nerede
 
@@ -79,9 +80,9 @@ Hepsi `src/fullchess.asm`'de, `%ifdef` ile ayrılmış:
 
 | Anahtar | Yer | İş |
 |---|---|---|
-| `-DLINE` | `chk`'dan sonraki `satir` bloğu | tuşları okur, Backspace, Enter |
+| `-DLINE` | `girdi` makrosundaki `satir` bloğu | tuşları okur, Backspace, Enter |
 | `-DERASE` | `satir` içinde `mov ax,0x0820` | silinen harfin üstüne boşluk |
-| `-DCODES` | `chk`'da `mov ax,'50'` ve `over` bloğu | bitiş kodları |
+| `-DCODES` | `over` bloğu ve `over.v`'de `mov ax,'50'` | bitiş kodları |
 | `PAIR` | `disp2`, `putc2`, `main`'de satır sonu | iki karakteri birden yazar; `-DERASE` ya da `-DCODES` varsa kendiliğinden açılır |
 
 Yanlış girdi koruması anahtarsızdır ve ayrı bir denetim değildir: dört sürümde de yazı kareye çevrilmez, `try.ok`'tan

@@ -9,6 +9,32 @@ from unicorn.x86_const import *
 
 RUNS = {}
 
+def fast_copy(mu, base, code):
+    """Speed only: a long `rep movsb` (the take-back of a tried move) is slow in the emulator. When one starts, copy
+    all but its last byte in one go; the instruction itself then copies that byte and ends as it always does.
+    A program that copies only a few hundred bytes is left alone: there the hook would cost more than it saves."""
+    hooks = []
+    def hook(uc, addr, size, _):
+        n = uc.reg_read(UC_X86_REG_CX) - 1
+        if 0 < n < 2000:
+            while hooks: uc.hook_del(hooks.pop())
+        if n < 2000 or uc.reg_read(UC_X86_REG_EFLAGS) & 0x400: return
+        si, di = uc.reg_read(UC_X86_REG_SI), uc.reg_read(UC_X86_REG_DI)
+        ds, es = uc.reg_read(UC_X86_REG_DS) << 4, uc.reg_read(UC_X86_REG_ES) << 4
+        if ds != es or (di - si) & 0xFFFF < n: return             # would read what it has just written: byte by byte
+        k = min(n, 0x10000 - si)                                  # offsets wrap at 64 KB
+        data = bytes(uc.mem_read(ds + si, k)) + (bytes(uc.mem_read(ds, n - k)) if n > k else b'')
+        k = min(n, 0x10000 - di)
+        uc.mem_write(es + di, data[:k])
+        if n > k: uc.mem_write(es, data[k:])
+        uc.reg_write(UC_X86_REG_SI, (si + n) & 0xFFFF)
+        uc.reg_write(UC_X86_REG_DI, (di + n) & 0xFFFF)
+        uc.reg_write(UC_X86_REG_CX, 1)
+    i = code.find(b'\xf3\xa4')
+    while i >= 0:
+        hooks.append(mu.hook_add(UC_HOOK_CODE, hook, begin=base + i, end=base + i))
+        i = code.find(b'\xf3\xa4', i + 1)
+
 # BIOS int 16h AH=00h: AH = tarama kodu (ABD duzeni), AL = ASCII. Ctrl+harf, harfin tarama kodunu verir.
 _ROWS = {0x02: '1234567890-=', 0x10: 'qwertyuiop[]', 0x1E: "asdfghjkl;'`", 0x2B: '\\zxcvbnm,./'}
 _SHIFT = {'!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
@@ -96,13 +122,16 @@ def run(path, keys, boot=False, max_insn=None, on_key=None):
             state['done'] = True; state['reason'] = f'unhandled int {intno:#x} ah={ah:#x}'; uc.emu_stop()
 
     mu.hook_add(UC_HOOK_INTR, hook_intr)
+    if _os.environ.get('SLOWCOPY') != '1': fast_copy(mu, base, code)
     if boot:
         # 'jmp $' (EB FE) = oyun bitti, dur. Bunu cikis say.
-        i = code.rfind(b'\xeb\xfe')
-        if i >= 0:
-            def hook_halt(uc, addr, size, user):
-                state['done'] = True; state['reason'] = 'exit'; uc.emu_stop()
+        # (Aynı iki bayt başka bir komutun içinde de geçebilir: hepsi izlenir, yalnız çalışan sayılır.)
+        def hook_halt(uc, addr, size, user):
+            state['done'] = True; state['reason'] = 'exit'; uc.emu_stop()
+        i = code.find(b'\xeb\xfe')
+        while i >= 0:
             mu.hook_add(UC_HOOK_CODE, hook_halt, begin=base + i, end=base + i)
+            i = code.find(b'\xeb\xfe', i + 1)
     try:
         mu.emu_start(base, 0xFFFFF, count=max_insn)
         if not state['done']: state['reason'] = 'instruction limit / fell off'

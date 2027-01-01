@@ -19,6 +19,108 @@
 > `docs/how-to-play.md`; "Building", "Testing" → `docs/building.md`; "How it works" → `docs/how-it-works.md`; "Why full",
 > "Shorter tricks we leave out", "Credits" → `docs/comparison.md`.
 >
+> **Üçüncü kısaltma turu: dört sürüm de 41-53 bayt daha kısaldı, özellikler aynı (31.12.2026 - 01.01.2027).**
+>
+> | Sürüm (boot / .COM) | Önce | Şimdi |
+> |---|---|---|
+> | `fullchess-light` | 391 / 371 | **346 / 330** |
+> | `fullchess` | 468 / 449 | **418 / 398** |
+> | `fullchess-cpu` | 411 / 388 | **364 / 343** |
+> | `fullchess-cpu3` | 461 / 440 | **408 / 395** |
+>
+> **Dört sürümde ortak:**
+> - **Arka sıra artık yazılı değil, hesaplanıyor.** Küçük bir üreteç: `aam k` sayıyı bölüm (AH) ve kalana (AL) ayırır, kalan
+>   ile bir sabit taşın kodunu verir, bölüm ile kod karıştırılıp bir sonraki turun sayısı olur. Sabitleri bilgisayar aradı; üç
+>   koşul birden: sekiz kod da tutsun, ilk sayı doldurmadan kalan AX olsun, döngü sayaçsız bitsin. Sekiz baytlık dizi, ona
+>   bakan `mov si` / `lodsb` ve sayaç kalktı. At, fil ve vezir de "oynamadı" işaretiyle (40) diziliyor: ilk hamlede siliniyor,
+>   hiçbir yerde sorulmuyor. `nasm` diziyi derlerken bir kez yürütüp denetliyor.
+> - **Tanım tablosunun ilk baytları kodun baytları.** İki kişilikte tablo açılıştaki atlamanın arkasında: atlamanın iki baytı ile
+>   (light, `fullchess.bin`) ondan önceki `js setup`'ın uzaklık baytı da birer tanım. Bilgisayarlılarda tablo ana döngünün
+>   sonundaki `jmp`'ın arkasına taşındı, o atlamanın uzaklık baytı şahın tanımı. Listelerin arasındaki tanımlar hep tahtanın
+>   dışına düşen adımlar. Yerleşimleri `tools/search/tablo_iki.cpp` ve `tablo_bot.cpp` buldu.
+> - **Şah alınabiliyorsa tarama çağırana dönmüyor.** `rply` içindeki şah alma testi doğrudan `try.k`'ye atlıyor; orada
+>   dönüş adresi atılıp konum geri yükleniyor.
+> - **Geçerken alma karşılaştırmasız.** Piyonun varışının gerisindeki kare her hamlede boşaltılıyor; hedef doluysa adres önce
+>   kullanılmayan bir bellek sayfasına kaydırılıyor, çift adım değilse kare olmayan bir değere dönüşüp saklanıyor.
+> - **Taş kodları:** piyon işaret biti (80), şah en küçük tür. Alma testi `xor al,ch; or al,D8; cmp al,F9`: altı boş, kendi
+>   taşı ya da çerçeve; eşiti rakip şah.
+> - **Son satır** bir ilerideki çerçeve karesiyle anlaşılıyor: `sub dl,[si+18]`.
+> - **Konum yedeği çizim sırasında alınıyor** (3 derinlik dışında): `mov [bx+si+..],al`, BX = harf tablosu.
+> - **Rok yürüyüşü** `xchg bx,di; add bl,[di]`. Oynamamış şahın ya da kalenin harfi harf tablosunun arkasındaki komutlardan
+>   birinin sabitinde.
+> - **Piyonun ileri adımında `test al,al` yerine `das`:** bir bayt. AF = CF = 0 iken yalnız AL = 0'da ZF = 1 veriyor, AL'yi
+>   0 bırakıyor. Önündeki `test` komutundan sonra AF, Intel'in belgesinde tanımsız. Gerçek işlemcilerden kaydedilmiş testlere
+>   (github.com/SingleStepTests) bakıldı: Harris 80C286'da 10000, Intel 386EX'te 4863 `test` komutunun hepsinde AF = 0, `das`
+>   da beklendiği gibi.
+>
+> **İki kişilik (`fullchess.asm`):**
+> - **Açılış yukarıdan aşağı** (`std`): doldurma bitince DI hazır.
+> - **Taş kodları** yayımlanan iki sürümde Ş1 K2 P3 F4 A5 V6: kayan taşlar çift, öbürleri tek.
+> - **Yasal hamle sayacı yok.** İlk yasal hamle kök taramanın yığındaki dönüş adresini değiştiriyor, `or [si+18],al` ile: AL
+>   taramanın sonundaki harf, iki adres ona göre seçildi. Yasal hamle yoksa tarama mat / pat koduna dönüyor; mat ile pat "boş
+>   hamle" denenerek ayrılıyor.
+> - **Cevap katmanında `try` hemen dönüyor** (`and ch,ch; jnz`): `and`'in ilk baytı (20) beyaz piyonun son yönü, `jnz`'nin
+>   vardığı `ret` bir adres sabitinin C3 baytı.
+> - **CX'in yarıları yer değiştirdi:** sıra CL'de, katman CH'de. `rply` ikisini tek komutla çeviriyor (`xor cx,120`), piyonun
+>   gerisindeki kare 16 bit toplanıyor (`add bx,cx`). Boy aynı.
+> - **Satır düzenleme:** tampon yığının başladığı yerin üstünde, DI hem yazma yeri hem sayaç.
+> - **light boot:** tuşun yankısı çizimin son komutlarından geçiyor, ayrımı OF yapıyor. Program bölütünün 0x1F00 adresinde:
+>   tablonun sayfası (BH = 1F) piyon testinin maskesi, `test byte [bx],1F` yerine `test [bx],bh`.
+> - **light .COM:** tarama BX'i yön tablosunda bırakıyor, tablo 1. sayfada: `mov ah,1` yerine `xchg ax,bx`.
+> - **.COM'lar:** bir adres sabiti C361 seçildi: baytları `popa / ret`, `try` oraya dönüyor. (Boot'ta olmaz, CS belli değil.)
+>
+> **Bilgisayara karşı (`fullchess-cpu.asm`):**
+> - Yazı 0x8000'de: çizim de tarama da DI'yi orada bırakıyor. Biten tarama AL'de sıradaki taraf - 1'i bırakıyor; ana döngü ve 1
+>   derinlikte `try` sırayı buradan okuyor.
+> - **1 derinlik:** eşiği kök tarama kendisi azaltıyor. Yazılan 5. tuş hamle oynanınca siliniyor (boot).
+> - **3 derinlik:** puanlar 8 bit; değerler `add al,al; daa; daa; or al,2` = 2 x (1 3 3 5 11). Her seviyenin kendi tamponu var,
+>   seviyeyi BP söylüyor. En iyi puanın ilk değeri kök taramanın dönüş adresinin alt baytı. Boot'ta tuşun yankısı çizimin son
+>   komutlarından geçiyor: tuş sayacı her tuşta iki azalıyor (`dec cx`, `loop`), `dec`in işaret biti oradaki `jns`'yi atlatıyor.
+>   .COM'da `mov ah,1` yerine light'taki gibi `xchg ax,bx`.
+> - `-DPLY=2` ve `-DPLY=4` derlemeleri kalktı.
+>
+> **Bilinen küçük farklar.** `fullchess`'te 256 karakterden uzun bir satır eskiden başa sarıp hamle sayılabiliyordu; şimdi sınır
+> yaklaşık 15 bin karakter. `fullchess-light.bin` satır sonunu LF CR yerine CR LF sırasıyla basıyor, ekran aynı. Hız aşağıda.
+>
+> **Hız** (komut çevrimlerinden hesap, aynı on hamlede ortanca düşünme süresi): `fullchess-cpu` 286-12'de 0,75 → 1,8 s,
+> 386DX-33'te 0,26 → 0,72 s; `fullchess-cpu3` 2,2 → 2,5 s ve 0,83 → 0,94 s. 486'da ikisi de hemen.
+>
+> **Denenip bırakılanlar.**
+> - **Fil ile piyonun yön listelerinin bayt paylaşması:** tablolar bu turda önce böyle kurulmuştu (light 345 / 329). ChessLin'in
+>   fikri (`comparison.md`'deki liste); geri alındı, tablolar paylaşımsız yeniden arandı, sürüm başına 0-3 bayta mal oldu.
+> - **Piyon yönlerini sayaçta ikişer saymak** (`dec ah; jpo; js`): bilgisayarlı iki sürüm 1'er bayt kısalıyor, ama yönü listedeki
+>   yerinden tanımak Atomchess'in hilesi (aynı liste). İki kez denendi, ikisinde de geri alındı. `xchg ax,si; add al,[bx];
+>   xchg ax,si` de aynı nedenle denenmedi.
+> - **Denenen hamleyi yazıya çevirip karşılaştırmak** (1 derinlik: `aam 16; add ax,'a1'; or [di],ch; scasw`): boot 1, .COM 2 bayt
+>   kısa, ama ChessLin hamlesini ekrana aynı iki komutla yazıyor. Alınmadı.
+> - DOS'ta satırı int 21h'nin kendi satır okumasına bırakmak: `fchess.com` kısalıyor, ama ekranda fark görülüyor.
+> - Bilgisayarın terfisini hep vezir yapmak (.COM): kısalıyor, ama özellik değişiyor.
+> - Renk biti olarak işaret biti; bilgisayarlılarda çerçeve = adres & 0x88 ya da satır 0 = 1. yatay: net kazanç yok ya da ekran
+>   değişiyor.
+> - Kodun adresini boot'ta doğrudan yığına koymak: 07C0:0000 ile başlatan BIOS'ta çöker. `mov ah,0` yerine `cbw`: 0x80 ve üstü
+>   bir karakterde klavye okuması bozulur.
+> - Tuşu okurken `or al,20` ile küçültmek: Ctrl+Q … Ctrl+X rakam sayılıyor.
+> - 5 baytlık karıştırmayla üreteç, 27 baytlık paylaşımsız tablo (şahı 1 olan): tam tarandı, yok.
+>
+> **Yolda çıkan hatalar** (hiçbiri yayımlanmadı). Bilgisayarlılarda doldurma bir ara tahtadan önceki kareye ulaşmıyordu: bellek temiz
+> değilse ilk ekranda anlamsız karakterler çıkıyordu; ilk ekranı rastgele bellekle önceki sürümle karşılaştıran bir denetim
+> yakaladı. 1 derinlik .COM'un ilk baytı `xchg ax,bp` (95) olunca 5. tuş olarak 95 ya da B5 kodlu karakter piyonu şaha
+> çeviriyordu; terfi testleri artık 256 tuş kodunun hepsini deniyor. `fchess.com`'da siyah piyon almadan 1. yataya varıp terfi
+> edince 50 hamle sayacı sıfırlanmıyordu: gerideki karenin adresi 8 bit toplandığı için sayfası bir eksik kalıyordu. Uçtan uca
+> test yakaladı; CX'in yarıları bunun için yer değiştirdi.
+>
+> **Araçlar.** Küçük bir öykünücü kodun her yerinde kısa komut dizilerini denedi, çalışan kodun yerine geçebilecekleri listeledi;
+> `das` böyle çıktı. Son hâlin taraması bitmeden tur kapandı (program depoda değil). `tools/search/tablo_iki.cpp`,
+> `tablo_bot.cpp`, `uretec.cpp` ve `uretec_hizli.cpp` tabloları ve üretecin sabitlerini arar. `perft.py` şahı alınabilen kökleri
+> saymıyor, yasal hamlesi olan taramayı `over.v`'de durduruyor; 3 derinlikte en derin seviye testinin iki baytını bellekte
+> değiştiriyor, yoksa siyahın her hamlesinde cevap arandığı için sayım saatler sürüyor.
+>
+> **Özgünlük.** Atomchess'in yedi derlemesi ve AttoChess ile makine kodunda 4 ya da daha çok komutluk ortak dizi yok; en uzun ortak
+> bayt dizisi 4, bir yerde 5. ChessLin, BootChess ve LeanChess'in kaynaklarıyla da yok: sayılar yok sayılınca bile en uzunu 3
+> komut (tuş okuma döngüsü).
+>
+> **Testler** `TEST_RESULTS.txt` Part 14'te. İki bot önceki sürümleriyle aynı hamleleri oynadı.
+>
 > **İkinci kısaltma turu: dört sürüm de 8-26 bayt daha kısaldı, özellikler aynı (30-31.12.2026, gece).**
 >
 > | Sürüm (boot / .COM) | Önce | Şimdi |

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """One command to check every version after a change to the source.
 
-    python3 tools/check.py            # quick: about a minute; run it after every edit
-    python3 tools/check.py full       # everything, perft to depth 4: about an hour and a half on 2 cores
+    python3 tools/check.py            # quick: about two minutes; run it after every edit
+    python3 tools/check.py full       # everything, perft to depth 4: about two hours on 2 cores
     python3 tools/check.py quick --only fullchess,fullchess-light   # some versions only
     python3 tools/check.py --save-sizes                        # accept current sizes as baseline
 

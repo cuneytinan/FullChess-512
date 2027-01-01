@@ -12,14 +12,16 @@ usage: keyscan.py PROG [--boot] [--row1=0|7] [--1ply] [--quick]
   --quick  one target file (e) instead of eight"""
 import sys, os, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_CODE
 from unicorn.x86_const import *
+from run16 import fast_copy
 
 SEG = (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS)
 REG = (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_SI, UC_X86_REG_DI,
        UC_X86_REG_BP, UC_X86_REG_SP, UC_X86_REG_IP, UC_X86_REG_EFLAGS)
 LETTERS = {ord(c): 'abcdefgh'.index(c.lower()) for c in 'abcdefghABCDEFGH'}
-PAGE = 0x7F00 if '--row1=7' in sys.argv else 0x8000       # the board
+PAGE = 0x7F00 if '--row1=7' in sys.argv else 0x8000       # the board: offset in the program's data segment
+TOP = 0x18000                                             # memory put back before every text
 
 
 class Machine:
@@ -28,18 +30,31 @@ class Machine:
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
         mu.mem_map(0, 0x110000)
         self.low = base = 0x7C00 if boot else 0x100
-        mu.mem_write(base, open(path, 'rb').read())
+        self.code = open(path, 'rb').read()
+        mu.mem_write(base, self.code)
         for r in SEG: mu.reg_write(r, 0)
         mu.reg_write(UC_X86_REG_SP, 0xFFFE)
         self.keys, self.rng = [], random.Random(1)
         mu.hook_add(UC_HOOK_INTR, self.intr)
+        if os.environ.get('SLOWCOPY') != '1': fast_copy(mu, base, self.code)
         mu.emu_start(base, 0xFFFFF, count=200_000_000)
-        self.mem = bytes(mu.mem_read(0, 0x10000))
+        self.mem = bytes(mu.mem_read(0, TOP))
+        self.top = base + len(self.code)
+        self.code = self.mem[base:self.top]               # as it is now: the program may have written into itself
+        self.page = (mu.reg_read(UC_X86_REG_DS) << 4) + PAGE
         self.regs = [mu.reg_read(r) for r in REG]
         self.start = self.board()
 
     def board(self):
-        return bytes(self.mu.mem_read(PAGE, 0x78))
+        return bytes(self.mu.mem_read(self.page, 0x78))
+
+    def quiet_only(self):
+        """1 ply: after the five keys the program tries the thresholds 255..0; start at 0 (quiet moves)."""
+        i = self.mem.find(b'\xfe\xc9', self.low)          # dec cl
+        assert i > 0 and self.mem.find(b'\xfe\xc9', i + 1, self.low + 0x200) < 0
+        def hook(uc, addr, size, _):
+            if uc.reg_read(UC_X86_REG_CX) == 0: uc.reg_write(UC_X86_REG_CX, 1)
+        self.mu.hook_add(UC_HOOK_CODE, hook, begin=i, end=i)
 
     def intr(self, uc, n, _):
         ah = uc.reg_read(UC_X86_REG_AX) >> 8
@@ -52,7 +67,9 @@ class Machine:
     def type(self, keys):
         """From the first key request: type the keys, stop when the program asks for more."""
         mu = self.mu
-        mu.mem_write(self.low, self.mem[self.low:])
+        mu.mem_write(0, self.mem[:self.low])
+        mu.mem_write(self.top, self.mem[self.top:])
+        if mu.mem_read(self.low, len(self.code)) != self.code: mu.mem_write(self.low, self.code)   # rarely (slow)
         for r, v in zip(REG, self.regs): mu.reg_write(r, v)
         self.keys = list(keys)
         ip = self.regs[8]
@@ -78,7 +95,7 @@ def scan(m, files):
 
 if __name__ == '__main__':
     m = Machine(sys.argv[1], '--boot' in sys.argv)
-    if '--1ply' in sys.argv: m.regs[2] = 1            # CL: the first threshold tried is then 0 (quiet moves)
+    if '--1ply' in sys.argv: m.quiet_only()
     n, bad = scan(m, b'e' if '--quick' in sys.argv else b'abcdefgh')
     show = lambda k: chr(k) if 32 < k < 127 else hex(k)
     print(f'{n} inputs, {len(bad)} wrong' + (': ' + ' '.join(f'{show(a)}{show(b)}({w})' for a, b, w in bad[:12]) if bad else ''))
